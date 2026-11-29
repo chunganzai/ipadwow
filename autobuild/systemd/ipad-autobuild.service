@@ -1,0 +1,8 @@
+[Unit]
+Description=Build a zhTW WolkaraForever IPA when upstream releases a new version
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/ipadwow/autobuild/autobuild.sh
+TimeoutStartSec=3h

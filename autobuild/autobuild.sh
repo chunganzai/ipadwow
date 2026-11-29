@@ -1,0 +1,122 @@
+#!/bin/bash
+# Watch jklock/wolkaraforever for a new release; when one appears, add our zhTW patches,
+# build the unsigned IPA on the fork's GitHub Actions, download it, delete the release
+# (it carries public root certificates, so it is not left published), and notify.
+# Installing stays manual: SideStore → My Apps → ＋ on the iPad.
+#
+#   autobuild.sh            check once (what the timer runs)
+#   autobuild.sh --status   show the last built tag and recent log
+#   autobuild.sh --force T  rebuild upstream tag T even if already built
+set -uo pipefail
+
+UPSTREAM=jklock/wolkaraforever
+FORK_OWNER=$(gh api user --jq .login 2>/dev/null)
+FORK=${FORK_OWNER:-unknown}/wolkaraforever
+# The zhTW patches, kept on the fork tag v1.0.21-zhtw (its last two commits):
+#   ~1  offer Traditional Chinese (zhTW) as a download language
+#   ~0  accept zhTW in the Battle.net browser login handoff
+PATCH_TAG=v1.0.21-zhtw
+STATE=$HOME/.local/state/ipadwow-autobuild
+WORK=$HOME/.cache/ipadwow-autobuild
+IPA_DIR=$HOME/ipadwow/ipa
+LOG=$STATE/autobuild.log
+mkdir -p "$STATE" "$WORK" "$IPA_DIR"
+[ -f "$STATE/last-built" ] || echo v1.0.21 > "$STATE/last-built"
+
+log()    { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
+notify() { notify-send -a "iPad WoW" "${2:-iPad WoW 自動編譯}" "$1" 2>/dev/null || true; log "NOTIFY: $1"; }
+fail()   { notify "失敗：$1（詳見 $LOG）" "iPad WoW 自動編譯失敗"; exit 1; }
+
+if [ "${1-}" = --status ]; then
+    echo "last built: $(cat "$STATE/last-built")"
+    echo "upstream latest: $(gh api repos/$UPSTREAM/releases/latest --jq .tag_name 2>/dev/null)"
+    tail -n 20 "$LOG" 2>/dev/null; exit 0
+fi
+
+if [ "${1-}" = --force ]; then
+    TAG=${2:?usage: --force <upstream tag>}
+else
+    TAG=$(gh api repos/$UPSTREAM/releases/latest --jq .tag_name 2>/dev/null) || { log "cannot reach GitHub"; exit 0; }
+    [ -n "$TAG" ] || exit 0
+    if [ "$TAG" = "$(cat "$STATE/last-built")" ]; then log "no new release ($TAG)"; exit 0; fi
+fi
+OUR_TAG="$TAG-zhtw"
+log "== new upstream release $TAG → building $OUR_TAG"
+notify "上游有新版 $TAG，開始自動編譯 $OUR_TAG"
+
+# 1. Fresh clone of the fork, upstream tag + our patches.
+rm -rf "$WORK/wf"
+git clone -q "https://github.com/$FORK.git" "$WORK/wf" || fail "clone fork"
+cd "$WORK/wf" || fail "cd"
+git remote add upstream "https://github.com/$UPSTREAM.git"
+git fetch -q upstream --tags || fail "fetch upstream"
+git fetch -q origin --tags || fail "fetch fork tags"
+git -c advice.detachedHead=false checkout -q -b "build-$OUR_TAG" "$TAG" || fail "checkout $TAG"
+if ! grep -q 'export TOLKARA_SYSTEM_ROOTS=YES' wolkaraforever/tools/package_ipa.sh; then
+    fail "$TAG 的 package_ipa.sh 不再預設含根憑證，需要手動處理"
+fi
+GITID=(-c "user.name=$FORK_OWNER" -c "user.email=$FORK_OWNER@users.noreply.github.com")
+if ! git "${GITID[@]}" cherry-pick "$PATCH_TAG~1" "$PATCH_TAG" >>"$LOG" 2>&1; then
+    git cherry-pick --abort 2>/dev/null
+    fail "zhTW 修改套不上 $TAG（程式改動有衝突），需要手動處理"
+fi
+for f in wolkaraforever/WoW/WoWViewController.m wolkaraforever/Shell/WolkaraForeverConfig.m \
+         wolkaraforever/WoW/BattleNetSession.m wolkaraforever/Shell/en.lproj/Localizable.strings; do
+    grep -q zhTW "$f" || fail "套用後 $f 沒有 zhTW"
+done
+# Any new locale whitelist upstream added that still lacks zhTW: warn, do not guess.
+missing=$(git grep -n '@"enUS",[ ]*@"frFR"' -- 'wolkaraforever/*.m' ':!*tests*' | grep -v zhTW || true)
+[ -n "$missing" ] && log "WARNING locale lists without zhTW:"$'\n'"$missing"
+
+# 2. Push our tag and build with the workflow from that tag.
+git tag -f "$OUR_TAG" >/dev/null
+git push -q -f origin "refs/tags/$OUR_TAG" >>"$LOG" 2>&1 || fail "push $OUR_TAG"
+[ "$(git ls-remote origin "refs/tags/$OUR_TAG" | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "遠端標籤 SHA 不符"
+log "pushed $OUR_TAG $(git rev-parse --short HEAD)"
+
+before=$(gh run list -R "$FORK" -w release.yml -L 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null)
+gh workflow run release.yml -R "$FORK" --ref "$OUR_TAG" -f tag="$OUR_TAG" >>"$LOG" 2>&1 || fail "start workflow"
+RUN=""
+for _ in $(seq 30); do
+    sleep 10
+    RUN=$(gh run list -R "$FORK" -w release.yml -L 1 --json databaseId --jq '.[0].databaseId' 2>/dev/null)
+    [ -n "$RUN" ] && [ "$RUN" != "$before" ] && break
+    RUN=""
+done
+[ -n "$RUN" ] || fail "workflow run did not appear"
+log "run https://github.com/$FORK/actions/runs/$RUN"
+ok=no
+for attempt in 1 2 3 4 5 6; do
+    gh run watch "$RUN" -R "$FORK" --interval 60 >/dev/null 2>&1
+    concl=$(gh run view "$RUN" -R "$FORK" --json conclusion --jq .conclusion)
+    log "attempt $attempt: $concl"
+    [ "$concl" = success ] && { ok=yes; break; }
+    gh run rerun "$RUN" -R "$FORK" >>"$LOG" 2>&1 || break   # macos-26 runners often are not acquired
+    sleep 30
+done
+[ $ok = yes ] || fail "雲端編譯沒有成功（run $RUN）"
+
+# 3. Download, verify, delete the release.
+OUT="$IPA_DIR/WolkaraForever-$OUR_TAG-unsigned.ipa"
+rm -rf "$WORK/dl"; mkdir -p "$WORK/dl"
+gh release download "$OUR_TAG" -R "$FORK" -p '*.ipa' -D "$WORK/dl" >>"$LOG" 2>&1 || fail "download IPA"
+src=$(ls "$WORK/dl"/*.ipa | head -1)
+unzip -l "$src" | grep -q CompatibilityRootCertificates.plist || fail "IPA 沒有根憑證"
+unzip -p "$src" 'Payload/*.app/en.lproj/Localizable.strings' | grep -aq zhTW || fail "IPA 沒有 zhTW"
+mv -f "$src" "$OUT"
+gh release delete "$OUR_TAG" -R "$FORK" --yes >>"$LOG" 2>&1 || notify "注意：GitHub release $OUR_TAG 刪除失敗，請手動刪除"
+gh release view "$OUR_TAG" -R "$FORK" >/dev/null 2>&1 && notify "注意：GitHub release $OUR_TAG 還在，請手動刪除"
+echo "$TAG" > "$STATE/last-built"
+log "built $OUT ($(stat -c %s "$OUT") bytes)"
+
+# 4. If the iPad is plugged in, drop the IPA into SideStore's Documents.
+where="電腦 $OUT"
+if idevice_id -l 2>/dev/null | grep -q .; then
+    ss=$(ideviceinstaller -l 2>/dev/null | grep -o 'com\.SideStore\.SideStore[^,]*' | head -1)
+    mnt="$WORK/ss"; mkdir -p "$mnt"
+    if [ -n "$ss" ] && ifuse --documents "$ss" "$mnt" 2>>"$LOG"; then
+        cp -f "$OUT" "$mnt/Tolkara-$OUR_TAG.ipa" && sync && where="SideStore 的 Tolkara-$OUR_TAG.ipa"
+        fusermount -u "$mnt"
+    fi
+fi
+notify "$OUR_TAG 編譯完成，IPA 在$where。要安裝時告訴 Claude。" "iPad WoW：新版已編譯好"

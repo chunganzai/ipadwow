@@ -6,6 +6,76 @@
 
 ---
 
+## 2026-11-29
+
+### 瀏覽器登入成功 → BLZ51901016 → 地區改 Korea 後進入遊戲（12:05–，✅ 已解決）
+
+- 帳號和驗證器的問題已經處理好，登入時密碼和驗證碼都通過了。
+- 12:06 用瀏覽器登入（`tw.battle.net`）成功，log 顯示 `callback accepted`、`handoff written`。但遊戲接著連到 **`TW.actual.battle.net:1119`**，馬上斷線，出現 `ERROR_NETWORK_MODULE_SOCKET_CLOSED (1016)`（BLZ51901016）。
+  - 原因：瀏覽器登入會照 Tolkara 的地區設定交出登入資料（`REGION=TW`），遊戲就改用 TW 的登入伺服器，不照 Config.wtf 的 `portal "KR"`。台灣帳號要走 KR 的登入伺服器，11/18 portal 設 TW 時也是同樣的 1016。
+- **修法：** Tolkara 主畫面把 Region 從 Taiwan 改成 **Korea**（`wolkaraforever-config.json` 的 `WoWRegion` 變成 `kr`）。瀏覽器登入會改開 `kr.battle.net`，登入資料變成 KR，遊戲連 `KR.actual.battle.net` → ✅ **進入遊戲**。
+  - 遊戲資料、portal `KR`、zhTW 都沒變。v1.0.21 改地區只改 Tolkara 自己的設定（上游 #140 之後才會連 Config.wtf 的 portal 一起改，改成 kr 也一樣是 KR）。
+- **目前的登入方式：** LocalDevVPN → StikDebug → Enable JIT → Tolkara（Region = Korea、Battle.net Login (Experimental) = On）→ Play → 在官方網頁輸入帳號、密碼加驗證碼。不能用密鑰。
+
+### 上游狀態與自動編譯（11/29 11:40）
+
+- 上游最新的正式版仍是 v1.0.21。主線在 v1.0.21 之後多了 28 個 commit（到 11/25 為止），包括：IPA 預設含根憑證、修好 IPA 輸出路徑（#118）、下載網路診斷（#119）、通話後恢復聲音（#120）、瀏覽器登入可以記住遊戲密碼（#131）、省電模式（#138）、修好地區設定不會保存（#140）。主線仍然沒有 zhTW。
+- 新增 `autobuild/`：上游出新的正式版時，自動套上 zhTW 修改、雲端編譯、下載 IPA、刪除 release，並發出通知，不會自動安裝。每天 10:00、22:00 檢查，說明見 `autobuild/README.md`。
+  - 已在上游主線上測試套用 zhTW 修改，沒有衝突。
+  - 實際執行一次，結果為 `no new release (v1.0.21)`，排程裡也能正常使用 GitHub 帳號。
+
+---
+
+## 2026-11-28
+
+### 家裡 Wi-Fi 下遊戲更新很慢，手機熱點正常（調查中，已先改 DNS）
+
+- **症狀：** 用家裡 Wi-Fi 從 StikDebug 開 Tolkara，如果需要更新，下載很慢；接手機熱點就正常。同一個 Wi-Fi 下，其他 App 的網速都很快。
+- **log 證據**（Tolkara 的 `wolkaraforever.log`，用 ifuse 讀取）：
+  - 11/27 05:30 更新 182MB：「manifests → indices」這步花了 2 分半（正常約 9 秒），下載約 **0.02 MB/s**；05:40 重開 Tolkara 後 **28 秒下載完**（6.5 MB/s）。
+  - 11/18 20:52 下載 zhTW：前段 5.9 MB/s，20:58 停住，重開後恢復。
+  - log 沒有記錄當時用的網路和連到的下載伺服器，所以無法直接確認。
+- **已排除：**
+  - **家裡網路本身：** 電腦（有線、同一台路由器）直接下載 tw 地區的下載伺服器，40MB 測試：level3 IPv4 11.1 MB/s、IPv6 10.5 MB/s；us.cdn IPv4 10.7 MB/s、IPv6 7.2 MB/s；改用 Google DNS 解析到的 level3 也有 10.9 MB/s。
+  - **StikDebug 一直掛著：** debugger 沒放開（`still attached`）的那幾次，有的下載照樣 4.6 MB/s，和速度沒有對應關係。
+- **推測原因：** Tolkara 一開始挑到慢的下載伺服器，之後整次下載都不換。tw 地區的下載伺服器是 `level3.blizzard.com`（maxhosts=8）和 `us.cdn.blizzard.com`。在家時 DNS 是透過路由器問 ISP，`level3` 會解析到台灣固網（AS9924）的機房。剛推出的更新檔，機房可能還沒存好，第一次下載就會很慢；手機熱點的 DNS 會分到不同的伺服器。
+- **處理：** iPad 設定 → Wi-Fi → 家裡網路 ⓘ → 設定 DNS 從「自動」改成**手動**，伺服器改用 `1.1.1.1`、`8.8.8.8`。只影響這個 Wi-Fi，改回「自動」就能還原。
+  - 注意：手動 DNS 不經過路由器，只能用名稱找到的內部裝置會找不到；用 IP 連（例如 NAS）不受影響。
+  - Google DNS 解析到的 level3 仍是台灣固網的另一批機器（60.199.191.x），所以改 DNS 不一定能解決。
+- **待驗證（下次更新時）：**
+  - 速度正常 → 是 DNS 分配伺服器的問題，維持手動 DNS。
+  - 還是慢 → 不換網路，完全關掉 Tolkara 後從 StikDebug 重開。重開就變快的話，代表是「一開始挑到慢伺服器」的問題；之後接上電腦看 log 再查。
+
+### 登入失敗 BLZ51914400（14400）→ 更新到 v1.0.21 → 確認是帳號／驗證器問題（17:22–，未解決）
+
+- **症狀：** iPad 遊戲內登入，帳號密碼驗證通過（SRP `ERROR_OK`、`authenticatorRequired=true`），送出驗證碼後馬上被拒，出現 `Status has no name. (14400)`（BLZ51914400）。連續好幾次都一樣。17:30 那次連驗證碼都還沒問，帳密一送出就被拒。
+- **網路上的回報：** 其他 WoW Forever 移植專案（Android 版的 wow-forever-android #57、DS-Forever #95/#237、WoWForeverywhere #13）也有同樣的錯誤。這些專案的作者判斷，是 Battle.net 拒絕「未確認過的裝置」用遊戲內帳密登入，解法都是改成用瀏覽器登入。WolkaraForever 的 GitHub issue 裡沒有相關回報。
+- **更新到 v1.0.21（21:50–23:00）：** 上游 v1.0.21 新增「Experimental Battle.net Login」，改用瀏覽器登入。
+  - fork 標籤 **`v1.0.21-zhtw`**：以上游 v1.0.21 為基礎，套上原本的 IPA 輸出路徑、根憑證（`TOLKARA_SYSTEM_ROOTS=YES`）、zhTW 三個修改，沒有衝突。
+  - 另外加一個修改：`WoW/BattleNetSession.m` 的瀏覽器登入有兩處語言檢查，原本只允許 enUS/frFR/deDE/esES，加入 `zhTW`。不改的話，中文版登入完會被拒。
+  - 雲端編譯一次成功 → `ipa/WolkaraForever-v1.0.21-zhtw-unsigned.ipa`（10,078,002 bytes，含 `CompatibilityRootCertificates.plist`）。下載後立刻刪除 GitHub release，標籤保留。
+  - IPA 放到 SideStore Documents（`Tolkara-1.0.21-zhtw.ipa`），從 SideStore My Apps ＋ 覆蓋安裝。`increased-memory-limit`、`get-task-allow`、遊戲資料 54GB、portal `KR`、zhTW 都保留。
+  - 啟用方式：Tolkara 主畫面 **Battle.net Login (Experimental)** → Enable experimental login → I understand — enable → 按 Play，會開啟 Battle.net 官方登入網頁。
+  - 瀏覽器登入網址依 Tolkara 的地區設定，目前是 `https://tw.battle.net/login/en/?externalChallenge=login&app=WoW`。
+- **瀏覽器登入的限制：**
+  - 登入網頁是 App 內嵌的 `WKWebView`，不是 Safari。**密鑰（Passkey）不能用**，會出現「無法建立密鑰」，因為 App 內嵌網頁要用 battle.net 的密鑰，App 必須有 battle.net 的 Associated Domains 授權，自己簽名安裝的 App 拿不到。只能用帳號、密碼加驗證碼登入。
+  - 內嵌瀏覽器用的是 `nonPersistentDataStore`，每次開啟都不保留 cookie，對 Battle.net 來說每次都像一台新裝置。
+- **瀏覽器登入也失敗：** 官方網頁顯示「無法用該資訊驗證帳號」，錯誤代碼 **BLZBNTTAS00000002**。依 Blizzard 官方說明，意思是登入伺服器收到的資料不正確：email、密碼或驗證碼錯誤，或驗證器和伺服器不同步。
+- **交叉測試：**
+  - iPad Safari（一般和無痕視窗）登入 `tw.battle.net/login`：同樣的錯誤。
+  - 電腦瀏覽器無痕視窗：**同樣失敗**。
+  - 電腦上 Lutris 的永恆版今天能登入，但 log 顯示是用 Battle.net 桌面版 App 之前存下的登入憑證（`usedToken="true"`），**沒有輸入帳密和驗證碼**，所以不能證明帳密和驗證碼是對的。
+- **結論：** 只要真的輸入帳密和驗證碼，不管哪台裝置都會失敗。問題在**帳號或驗證器**這一端，和 iPad、Tolkara、網路、服務區都無關。
+- **之後要做：**
+  1. 先停止所有登入嘗試，避免被鎖更久。電腦上的 Battle.net 桌面版**不要登出**，它是目前唯一還能登入的地方。
+  2. 檢查帳號信箱有沒有 Blizzard 的安全通知（密碼被改、帳號鎖定、可疑登入）。
+  3. 確認手機 Battle.net App 的驗證器，是綁在要登入的這個帳號上。
+  4. 依 Blizzard 官方建議重設密碼；還是失敗的話，透過客服申請移除驗證器，再重新綁定。
+  5. 第一次只在電腦無痕視窗試登入。成功後，再到 iPad 的 Tolkara 試登入（瀏覽器登入或遊戲內登入都可以）。
+- 參考：[Blizzard Support: BLZBNTTAS00000002](https://us.support.blizzard.com/en/help/article/12074)、[wow-forever-android #57](https://github.com/jaredgei/wow-forever-android/issues/57)、[WoWForeverywhere #13](https://github.com/YoruDev-Ryland/WoWForeverywhere/issues/13)
+
+---
+
 ## 2026-11-22
 
 ### SideStore 刷新失敗：Apple 登入 session 過期，重新登入 503（07:54–08:10，已修好）
