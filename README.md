@@ -7,7 +7,8 @@
 裝好之後，每 7 天的重簽由 iPad 上的 **SideStore** 自己完成，**不用再接電腦**。
 
 - 實測機：iPad mini 8（A20 Pro、約 12GB RAM、256GB、iPadOS 27.0）
-- 狀態（2026-11-19）：✅ 安裝 ✅ JIT ✅ 遊戲下載 ✅ Battle.net 登入、進到角色列表 ✅ 繁中介面 ✅ iPad 自己重簽（SideStore，2026-11-19）
+- 狀態（2026-11-29）：✅ 安裝 ✅ JIT ✅ 遊戲下載 ✅ Battle.net 登入、進到遊戲 ✅ 繁中介面 ✅ iPad 自己重簽（SideStore）
+- 目前版本：WolkaraForever **v1.0.21**（fork 標籤 `v1.0.21-zhtw`），用**瀏覽器登入**（Battle.net Login (Experimental)），地區設 **Korea**
 - 詳細過程和除錯紀錄：[CHANGELOG.md](CHANGELOG.md)
 - 文中 `<TEAM_ID>`、`<GITHUB_USER>`、`<IPAD_APPLE_ID>` 等是代號，請換成你自己的值（作者的實際值只存在本機，不在 repo 裡）
 - 這是個人實作紀錄，不是 WolkaraForever 官方文件；本 repo 不提供任何 IPA
@@ -58,7 +59,8 @@
 1. Fork `jklock/wolkaraforever` 到自己的帳號，開啟 Actions
 2. 上游的 `release.yml` 有 bug（IPA 產生在 `build/platform/`，上傳步驟卻在根目錄找）。修法是在要編的版本上加一個 commit，讓 `wolkaraforever/tools/package_ipa.sh` 編完後把 IPA 複製回根目錄，再打新標籤。不改 workflow 檔，因為那需要 gh token 的 `workflow` 權限
 3. 同一個腳本加上 `export TOLKARA_SYSTEM_ROOTS=YES`，讓 IPA 內含根憑證。**沒有根憑證，Forever 登入會被斷線（BLZ51901016）**
-4. 想要繁中介面：改 `WoW/WoWViewController.m`、`Shell/WolkaraForeverConfig.m`，讓語言選單和設定檔允許 `zhTW`
+4. 想要繁中介面：改 `WoW/WoWViewController.m`、`Shell/WolkaraForeverConfig.m`，讓語言選單和設定檔允許 `zhTW`。v1.0.21 起還要改 `WoW/BattleNetSession.m` 的兩處語言檢查，不然瀏覽器登入完會被拒
+   - 上游主線（v1.0.21 之後）已經預設內含根憑證、修好 IPA 輸出路徑，之後的新版只要加 zhTW 修改。本機的 `autobuild/` 會在上游出新版時自動做這件事，見 [autobuild/README.md](autobuild/README.md)
 5. 觸發編譯：`gh workflow run release.yml -f tag=<標籤>`
    - `macos-26` runner 常排不到（"job was not acquired… capacity constraints"），重跑就好。不要改用 macos-15，編譯會檢查主機的 macOS 框架
 6. 從自己的 Release 下載 IPA 到 `ipa/`，**然後刪掉 GitHub release**：含根憑證的 IPA 不適合公開散布（標籤可以留著）
@@ -69,7 +71,8 @@
 |------|------|
 | `v1.0.17-ipa` | v1.0.17 加上 IPA 上傳路徑修正 |
 | `v1.0.17-roots` | 再加上根憑證（`TOLKARA_SYSTEM_ROOTS=YES`） |
-| `v1.0.17-zhtw` | 再加上 zhTW 語言選項 ← **目前使用** |
+| `v1.0.17-zhtw` | 再加上 zhTW 語言選項 |
+| `v1.0.21-zhtw` | v1.0.21 加上以上三項，以及瀏覽器登入接受 zhTW ← **目前使用** |
 
 ### 2. iPad 準備
 1. App Store 安裝 **LocalDevVPN**
@@ -79,7 +82,7 @@
 ### 3. 用 iloader 安裝
 1. 開 iloader，用 iPad 專用的 Apple ID 登入，Anisette 伺服器選 **Jkcoxson**
 2. 「匯入 IPA」安裝 **StikDebug**（`ipa/StikDebug-3.2.2.ipa`）
-3. 「匯入 IPA」安裝 **WolkaraForever**（`ipa/WolkaraForever-v1.0.17-zhtw-unsigned.ipa`）
+3. 「匯入 IPA」安裝 **WolkaraForever**（`ipa/WolkaraForever-v1.0.21-zhtw-unsigned.ipa`）
 4. 安裝 **SideStore（每夜建置版）**。0.7.0 正式版在這台 iPad 上無法登入（-45063、HTTP 401）
 5. iPad：設定 → 一般 → VPN 與裝置管理 → 信任自己的 Apple ID
 6. 檢查權限：`ideviceinstaller -l -o list_user -o xml`，Tolkara 要有 `com.apple.developer.kernel.increased-memory-limit = true`
@@ -110,19 +113,27 @@ iloader 的「管理配對檔案 → 放入」沒有把檔案放進 StikDebug，
 
 ### 6. 第一次啟動與下載遊戲
 1. LocalDevVPN 連線 → 開 StikDebug → **Enable JIT** → 長按 Tolkara 選 **Assign Script** → `universal.js` → 點 Tolkara
-2. 在 Tolkara 裡選：Game Edition **Forever**、Region **Taiwan**、Language **Traditional Chinese**（或 English）
+2. 在 Tolkara 裡選：Game Edition **Forever**、Region **Korea**（台灣帳號，見下一步）、Language **Traditional Chinese**（或 English）
 3. 按 **Install**，讓它下載約 49GB 以上。iPad 不要鎖定，Tolkara 要留在前景。完成後按鈕會變成 **Play**
 
-### 7. 改登入伺服器（台灣帳號必做）
-台灣帳號要走 **KR** 的登入伺服器，App 預設的 `TW` 會連不上（BLZ51901016）。
+### 7. 登入伺服器（台灣帳號必做）
+台灣帳號要走 **KR** 的登入伺服器，連 `TW` 會被斷線（BLZ51901016）。
+- **Tolkara 的 Region 要設 Korea。** 瀏覽器登入會照 Region 決定登入網頁（`kr.battle.net`）和遊戲連的登入伺服器（`KR.actual.battle.net`），這時 `Config.wtf` 的 portal 會被忽略
+- `Config.wtf` 的 portal 也要是 `KR`（遊戲內登入用的就是它）。第一次安裝時 Region 選 Korea 會自動寫成 `KR`；如果當初選的是 Taiwan，照下面手動改：
 1. **完全關掉 Tolkara**（從多工畫面滑掉）
 2. `ifuse --documents local.tolkara.app.<TEAM_ID> <掛載點>`
 3. 把 `World of Warcraft/_forever_/WTF/Config.wtf` 裡的 `SET portal "TW"` 改成 `SET portal "KR"`，其他設定不動
 4. 卸載
 
-### 8. 登入
-- 從 StikDebug 開 Tolkara → **Play** → 輸入 Battle.net 帳密
-- **手機不會跳出核准通知**：要自己打開 Battle.net 驗證器，在代碼更新前輸入畫面上的代碼（通常 8 碼）
+### 8. 登入（瀏覽器登入，v1.0.21 起）
+Battle.net 會拒絕「未確認過的裝置」用遊戲內帳密登入（BLZ51914400），所以改用 v1.0.21 的 **Battle.net Login (Experimental)**：在 Battle.net 官方網頁登入，再把一次性的登入資料交給遊戲。
+1. 第一次：Tolkara 主畫面按 **Battle.net Login (Experimental): Off** → **Enable experimental login** → **I understand — enable**
+2. 按 **Play** → 會開啟 Battle.net 官方登入網頁（Region Korea 時是 `kr.battle.net`）
+3. 輸入 email、密碼，再輸入驗證碼。**手機不會跳出核准通知**：要自己打開 Battle.net 驗證器，在代碼更新前輸入（通常 8 碼）
+4. 網頁關閉後，遊戲直接進入，不會再出現遊戲內的登入畫面
+- **不能用密鑰（Passkey）**：登入網頁是 App 內嵌的瀏覽器，自己簽名的 App 拿不到 battle.net 的 Associated Domains 授權，會出現「無法建立密鑰」
+- 內嵌瀏覽器不保留 cookie，所以每次都要重新輸入
+- 舊的遊戲內登入（關掉 Experimental）還在，但這個帳號在 iPad 上會一直出現 BLZ51914400
 
 ---
 
@@ -130,7 +141,8 @@ iloader 的「管理配對檔案 → 放入」沒有把檔案放進 StikDebug，
 
 1. 確認 **LocalDevVPN** 已連線。可以一直開著，也可以從「設定 → VPN」或控制中心開關
 2. 從 StikDebug 點 Tolkara（**不要從主畫面直接開**，那樣沒有 JIT，遊戲會失敗）
-3. **Play**
+3. 確認 Region 是 **Korea**、**Battle.net Login (Experimental)** 是 **On**
+4. **Play** → 在官方網頁輸入 email、密碼、驗證碼 → 進入遊戲
 
 想要一鍵啟動：用捷徑 App 做一個主畫面圖示，步驟見 [SHORTCUT.md](SHORTCUT.md)（⏳ 待實測）。
 
@@ -162,6 +174,10 @@ iloader 的「管理配對檔案 → 放入」沒有把檔案放進 StikDebug，
 | 登入 **BLZ51901016**（連上後約 0.6 秒被斷線） | ① IPA 沒有根憑證 ② portal 設成 `TW` | ① 用 `TOLKARA_SYSTEM_ROOTS=YES` 編 ② `Config.wtf` 改 `portal "KR"` |
 | 登入 `Fatal login error (325)` | 等手機核准逾時（手機不會跳通知） | 手動輸入驗證器代碼 |
 | 登入 `(14400)` | 驗證碼錯誤或過期 | 在代碼更新前輸入 |
+| 遊戲內登入一直 **BLZ51914400**（`14400`），帳密通過、送出驗證碼後被拒 | Battle.net 拒絕未確認裝置的遊戲內登入；也可能是驗證器或帳號本身有問題 | 改用瀏覽器登入（v1.0.21）。先用電腦**無痕視窗**登入 battle.net 測試；如果那邊也失敗，就是帳號／驗證器問題，要重設密碼或重新綁定驗證器 |
+| 官方網頁顯示「無法用該資訊驗證帳號」**BLZBNTTAS00000002** | 伺服器收到的 email、密碼或驗證碼不正確，或驗證器不同步 | 同上。注意電腦上的遊戲能登入，不代表帳密正確：它可能用的是 Battle.net 桌面版存下的登入資料（`usedToken="true"`） |
+| 瀏覽器登入成功，進遊戲時 **BLZ51901016** | Region 是 Taiwan，遊戲改連 `TW.actual.battle.net` | Region 改成 **Korea** |
+| 登入網頁「無法建立密鑰」 | 內嵌瀏覽器不能用密鑰 | 改用密碼加驗證碼 |
 | 第一次登入後，再開遊戲約 5 秒就自己關掉 | 帳號同步把 `Config.wtf` 的語言改成 `zhTW`，但 iPad 沒有 zhTW 語言檔 | 在 Tolkara 下載 zhTW 語言檔，或把 `textLocale`/`audioLocale` 改回已下載的語言 |
 | 下載進度停住，沒有錯誤 | 網路沒有回應，App 卻一直在等 | 完全關掉 Tolkara，從 StikDebug 重開；已下載的部分會保留 |
 | SideStore 登入失敗（-45063、HTTP 401） | SideStore 0.7.0 的問題 | 改用 iloader 安裝**每夜建置版** |

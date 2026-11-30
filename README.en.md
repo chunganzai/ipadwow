@@ -7,7 +7,8 @@ This repo runs WoW Forever natively on an iPad with the unofficial **WolkaraFore
 After the first install, **SideStore** re-signs the apps on the iPad every 7 days, so **you no longer need the computer**.
 
 - Test device: iPad mini 8 (A20 Pro, ~12 GB RAM, 256 GB, iPadOS 27.0)
-- Status (2026-11-19): ✅ installed ✅ JIT ✅ game downloaded ✅ Battle.net login, character list reached ✅ Traditional Chinese UI ✅ on-device re-signing (SideStore, 2026-11-19)
+- Status (2026-11-29): ✅ installed ✅ JIT ✅ game downloaded ✅ Battle.net login, in game ✅ Traditional Chinese UI ✅ on-device re-signing (SideStore)
+- Current build: WolkaraForever **v1.0.21** (fork tag `v1.0.21-zhtw`), signing in with the **browser login** (Battle.net Login (Experimental)), Region set to **Korea**
 - Detailed log and troubleshooting history: [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese)
 - `<TEAM_ID>`, `<GITHUB_USER>`, `<IPAD_APPLE_ID>` and similar are placeholders. Replace them with your own values.
 - These are personal notes, not official WolkaraForever documentation. This repo does not distribute any IPA.
@@ -64,7 +65,8 @@ Free account limits:
    - Fix it by adding a commit on the version you want to build that makes `wolkaraforever/tools/package_ipa.sh` copy the IPA back to the root, then tag that commit.
    - The workflow file itself is not changed, because editing it needs the `workflow` scope on the gh token.
 3. In the same script add `export TOLKARA_SYSTEM_ROOTS=YES` so the IPA bundles root certificates. **Without them, the Forever login is disconnected (BLZ51901016).**
-4. Optional, for a Traditional Chinese UI: allow `zhTW` in the language menu and config validation in `WoW/WoWViewController.m` and `Shell/WolkaraForeverConfig.m`.
+4. Optional, for a Traditional Chinese UI: allow `zhTW` in the language menu and config validation in `WoW/WoWViewController.m` and `Shell/WolkaraForeverConfig.m`. From v1.0.21 also allow it in the two locale checks in `WoW/BattleNetSession.m`, or the browser login is refused.
+   - Upstream main (after v1.0.21) already bundles root certificates and fixes the IPA output path, so later versions only need the zhTW patches. The local `autobuild/` does this automatically when upstream publishes a release; see [autobuild/README.md](autobuild/README.md) (Traditional Chinese).
 5. Start the build with `gh workflow run release.yml -f tag=<tag>`.
    - The `macos-26` runner is often not picked up ("job was not acquired… capacity constraints"). Re-run it.
    - Don't switch to macos-15. The build inspects the host's macOS frameworks.
@@ -76,7 +78,8 @@ Tags used on the fork:
 |-----|----------|
 | `v1.0.17-ipa` | v1.0.17 + IPA upload path fix |
 | `v1.0.17-roots` | + bundled root certificates (`TOLKARA_SYSTEM_ROOTS=YES`) |
-| `v1.0.17-zhtw` | + zhTW language option ← **currently used** |
+| `v1.0.17-zhtw` | + zhTW language option |
+| `v1.0.21-zhtw` | v1.0.21 + the three above + zhTW accepted by the browser login ← **currently used** |
 
 ### 2. Prepare the iPad
 1. Install **LocalDevVPN** from the App Store.
@@ -86,7 +89,7 @@ Tags used on the fork:
 ### 3. Install with iloader
 1. Open iloader, sign in with the iPad's Apple ID, and choose **Jkcoxson** as the Anisette server.
 2. Use **Import IPA** to install **StikDebug** (`ipa/StikDebug-3.2.2.ipa`).
-3. Use **Import IPA** to install **WolkaraForever** (`ipa/WolkaraForever-v1.0.17-zhtw-unsigned.ipa`).
+3. Use **Import IPA** to install **WolkaraForever** (`ipa/WolkaraForever-v1.0.21-zhtw-unsigned.ipa`).
 4. Install **SideStore (nightly)**. The 0.7.0 release could not sign in on this iPad (-45063, HTTP 401).
 5. On the iPad, trust your Apple ID in Settings → General → VPN & Device Management.
 6. Check the entitlements with `ideviceinstaller -l -o list_user -o xml`. Tolkara must have `com.apple.developer.kernel.increased-memory-limit = true`.
@@ -120,19 +123,27 @@ After this, SideStore does the re-signing. **Don't sign this iPad with iloader a
    1. Tap **Enable JIT**
    2. Long-press Tolkara → **Assign Script** → `universal.js`
    3. Tap Tolkara
-2. In Tolkara choose Game Edition **Forever**, Region **Taiwan** and Language **Traditional Chinese** (or English).
+2. In Tolkara choose Game Edition **Forever**, Region **Korea** (for Taiwan accounts, see the next step) and Language **Traditional Chinese** (or English).
 3. Tap **Install** and let it download ~49 GB or more. Keep the iPad unlocked with Tolkara in the foreground. When it finishes, the button changes to **Play**.
 
-### 7. Change the login portal (required for Taiwan accounts)
-Taiwan accounts log in through the **KR** portal. The app's default `TW` fails with BLZ51901016.
+### 7. Login portal (required for Taiwan accounts)
+Taiwan accounts log in through the **KR** portal. Connecting to `TW` is disconnected with BLZ51901016.
+- **Set Tolkara's Region to Korea.** The browser login uses the Region to pick the sign-in page (`kr.battle.net`) and the login server the game connects to (`KR.actual.battle.net`); `Config.wtf`'s portal is ignored then.
+- `Config.wtf`'s portal should also be `KR` (the in-game login uses it). Choosing Korea at first install writes `KR`; if you installed with Taiwan, change it by hand:
 1. **Fully close Tolkara** by swiping it away in the app switcher.
 2. Mount it with `ifuse --documents local.tolkara.app.<TEAM_ID> <mountpoint>`.
 3. In `World of Warcraft/_forever_/WTF/Config.wtf`, change `SET portal "TW"` to `SET portal "KR"` and leave everything else as it is.
 4. Unmount.
 
-### 8. Log in
-- Launch Tolkara from StikDebug, tap **Play**, and enter your Battle.net credentials.
-- **No approval notification appears on your phone.** Open the Battle.net Authenticator yourself and enter the code it shows (usually 8 digits) before it changes.
+### 8. Log in (browser login, v1.0.21 and later)
+Battle.net refuses the game's own email-and-password login from devices it has not confirmed (BLZ51914400), so use v1.0.21's **Battle.net Login (Experimental)**: you sign in on Battle.net's official web page, and a one-time result is handed to the game.
+1. Once: on Tolkara's home screen tap **Battle.net Login (Experimental): Off** → **Enable experimental login** → **I understand — enable**.
+2. Tap **Play**. Battle.net's official sign-in page opens (`kr.battle.net` with Region Korea).
+3. Enter your email and password, then the authenticator code. **No approval notification appears on your phone.** Open the Battle.net Authenticator yourself and enter the code (usually 8 digits) before it changes.
+4. When the page closes, the game starts straight in, without its own login screen.
+- **Passkeys don't work.** The page is an in-app browser, and a self-signed app cannot get battle.net's Associated Domains entitlement, so you get "couldn't create passkey".
+- The in-app browser keeps no cookies, so you sign in every time.
+- The old in-game login (Experimental off) is still there, but on this iPad it keeps failing with BLZ51914400 for this account.
 
 ---
 
@@ -140,7 +151,8 @@ Taiwan accounts log in through the **KR** portal. The app's default `TW` fails w
 
 1. Make sure **LocalDevVPN** is connected. You can leave it on, or toggle it in Settings → VPN or in Control Center.
 2. Launch Tolkara from StikDebug. **Don't open it from the Home Screen**: it would start without JIT and the game would fail.
-3. Tap **Play**.
+3. Check that Region is **Korea** and **Battle.net Login (Experimental)** is **On**.
+4. Tap **Play**, enter email, password and authenticator code on the official page, and you are in.
 
 For one-tap launching, make a Home Screen shortcut with the Shortcuts app. The steps are in [SHORTCUT.md](SHORTCUT.md) (⏳ not yet tested).
 
@@ -172,6 +184,10 @@ To confirm that JIT worked, look for `an arena was reserved at launch` in `wolka
 | Login **BLZ51901016** (disconnected ~0.6 s after connecting) | ① The IPA has no root certificates ② The portal is set to `TW` | ① Build with `TOLKARA_SYSTEM_ROOTS=YES` ② Set `portal "KR"` in `Config.wtf` |
 | `Fatal login error (325)` | Timed out waiting for phone approval, which never arrives | Enter the authenticator code manually |
 | Login `(14400)` | Wrong or expired authenticator code | Enter the code before it changes |
+| In-game login keeps failing with **BLZ51914400** (`14400`): password accepted, authenticator code refused | Battle.net refuses in-game logins from unconfirmed devices; the authenticator or account itself may also be the problem | Use the browser login (v1.0.21). Test a login at battle.net in a **private window on a PC**; if that fails too, the account/authenticator is the problem: reset the password or re-attach the authenticator |
+| The web page says it couldn't verify the account, **BLZBNTTAS00000002** | The server got a wrong email, password or authenticator code, or the authenticator is out of sync | As above. A working PC game does not prove the credentials: it may use the Battle.net desktop app's saved session (`usedToken="true"`) |
+| Browser login succeeds, then **BLZ51901016** when the game starts | Region is Taiwan, so the game connects to `TW.actual.battle.net` | Set Region to **Korea** |
+| "Couldn't create passkey" on the sign-in page | The in-app browser cannot use passkeys | Use password + authenticator code |
 | After the first login, the game quits ~5 s after launch | Account sync changed the `Config.wtf` locale to `zhTW`, but the zhTW data wasn't downloaded | Download zhTW in Tolkara, or set `textLocale`/`audioLocale` back to a downloaded locale |
 | Download progress freezes with no error | The network stopped responding and the app kept waiting | Fully close Tolkara and relaunch from StikDebug. Downloaded data is kept |
 | SideStore sign-in fails (-45063, HTTP 401) | SideStore 0.7.0 issue | Install the **nightly** with iloader |
