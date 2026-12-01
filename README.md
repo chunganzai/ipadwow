@@ -7,8 +7,8 @@
 裝好之後，每 7 天的重簽由 iPad 上的 **SideStore** 自己完成，**不用再接電腦**。
 
 - 實測機：iPad mini 8（A20 Pro、約 12GB RAM、256GB、iPadOS 27.0）
-- 狀態（2026-11-29）：✅ 安裝 ✅ JIT ✅ 遊戲下載 ✅ Battle.net 登入、進到遊戲 ✅ 繁中介面 ✅ iPad 自己重簽（SideStore）
-- 目前版本：WolkaraForever **v1.0.21**（fork 標籤 `v1.0.21-zhtw`），用**瀏覽器登入**（Battle.net Login (Experimental)），地區設 **Korea**
+- 狀態（2026-12-01）：✅ 安裝 ✅ JIT ✅ 遊戲下載 ✅ Battle.net 登入、進到遊戲 ✅ 繁中介面 ✅ iPad 自己重簽（SideStore）
+- 目前版本：WolkaraForever **v1.0.21**（fork 標籤 `v1.0.21-zhtw3`），用**瀏覽器登入**（Battle.net Login (Experimental)），地區設 **Korea**；更新時自動選最快的下載伺服器，下載卡住會自動換伺服器
 - 詳細過程和除錯紀錄：[CHANGELOG.md](CHANGELOG.md)
 - 文中 `<TEAM_ID>`、`<GITHUB_USER>`、`<IPAD_APPLE_ID>` 等是代號，請換成你自己的值（作者的實際值只存在本機，不在 repo 裡）
 - 這是個人實作紀錄，不是 WolkaraForever 官方文件；本 repo 不提供任何 IPA
@@ -72,7 +72,9 @@
 | `v1.0.17-ipa` | v1.0.17 加上 IPA 上傳路徑修正 |
 | `v1.0.17-roots` | 再加上根憑證（`TOLKARA_SYSTEM_ROOTS=YES`） |
 | `v1.0.17-zhtw` | 再加上 zhTW 語言選項 |
-| `v1.0.21-zhtw` | v1.0.21 加上以上三項，以及瀏覽器登入接受 zhTW ← **目前使用** |
+| `v1.0.21-zhtw` | v1.0.21 加上以上三項，以及瀏覽器登入接受 zhTW |
+| `v1.0.21-zhtw2` | 再加上：Region Taiwan 改走 KR 登入；檢查更新時測速，選最快的下載伺服器 |
+| `v1.0.21-zhtw3` | 再加上：測速結果寫進 `tolkara-cdn.log`；下載 20 秒沒資料或太慢時自動換伺服器 ← **目前使用** |
 
 ### 2. iPad 準備
 1. App Store 安裝 **LocalDevVPN**
@@ -82,7 +84,7 @@
 ### 3. 用 iloader 安裝
 1. 開 iloader，用 iPad 專用的 Apple ID 登入，Anisette 伺服器選 **Jkcoxson**
 2. 「匯入 IPA」安裝 **StikDebug**（`ipa/StikDebug-3.2.2.ipa`）
-3. 「匯入 IPA」安裝 **WolkaraForever**（`ipa/WolkaraForever-v1.0.21-zhtw-unsigned.ipa`）
+3. 「匯入 IPA」安裝 **WolkaraForever**（`ipa/WolkaraForever-v1.0.21-zhtw3-unsigned.ipa`）
 4. 安裝 **SideStore（每夜建置版）**。0.7.0 正式版在這台 iPad 上無法登入（-45063、HTTP 401）
 5. iPad：設定 → 一般 → VPN 與裝置管理 → 信任自己的 Apple ID
 6. 檢查權限：`ideviceinstaller -l -o list_user -o xml`，Tolkara 要有 `com.apple.developer.kernel.increased-memory-limit = true`
@@ -176,10 +178,12 @@ Battle.net 會拒絕「未確認過的裝置」用遊戲內帳密登入（BLZ519
 | 登入 `(14400)` | 驗證碼錯誤或過期 | 在代碼更新前輸入 |
 | 遊戲內登入一直 **BLZ51914400**（`14400`），帳密通過、送出驗證碼後被拒 | Battle.net 拒絕未確認裝置的遊戲內登入；也可能是驗證器或帳號本身有問題 | 改用瀏覽器登入（v1.0.21）。先用電腦**無痕視窗**登入 battle.net 測試；如果那邊也失敗，就是帳號／驗證器問題，要重設密碼或重新綁定驗證器 |
 | 官方網頁顯示「無法用該資訊驗證帳號」**BLZBNTTAS00000002** | 伺服器收到的 email、密碼或驗證碼不正確，或驗證器不同步 | 同上。注意電腦上的遊戲能登入，不代表帳密正確：它可能用的是 Battle.net 桌面版存下的登入資料（`usedToken="true"`） |
-| 瀏覽器登入成功，進遊戲時 **BLZ51901016** | Region 是 Taiwan，遊戲改連 `TW.actual.battle.net` | Region 改成 **Korea** |
+| 瀏覽器登入成功，進遊戲時 **BLZ51901016** | Region 是 Taiwan，遊戲改連 `TW.actual.battle.net` | Region 改成 **Korea**（`v1.0.21-zhtw2` 起 Region Taiwan 也會自動走 KR 登入，但尚未實測） |
 | 登入網頁「無法建立密鑰」 | 內嵌瀏覽器不能用密鑰 | 改用密碼加驗證碼 |
 | 第一次登入後，再開遊戲約 5 秒就自己關掉 | 帳號同步把 `Config.wtf` 的語言改成 `zhTW`，但 iPad 沒有 zhTW 語言檔 | 在 Tolkara 下載 zhTW 語言檔，或把 `textLocale`/`audioLocale` 改回已下載的語言 |
-| 下載進度停住，沒有錯誤 | 網路沒有回應，App 卻一直在等 | 完全關掉 Tolkara，從 StikDebug 重開；已下載的部分會保留 |
+| 下載進度停住，沒有錯誤 | 網路沒有回應，App 卻一直在等 | 完全關掉 Tolkara，從 StikDebug 重開；已下載的部分會保留。`v1.0.21-zhtw3` 起會自動換伺服器，記錄在 `tolkara-cdn.log` |
+| 家裡 Wi-Fi 更新很慢，手機網路正常 | iPad 的 Wi-Fi 訊號弱（例如不同樓層 -82 dBm），部分連線卡住；Region Korea 時官方第一台伺服器 `kr.cdn` 也特別慢 | 用 `v1.0.21-zhtw3`；更新時到路由器同一層，或用 USB-C 有線網路、手機網路（詳見 CHANGELOG 2026-12-01） |
+| 用 SideStore 裝了新版，行為卻沒變 | Tolkara 還在背景，切回來用的仍是舊程式 | 從多工畫面把 Tolkara 滑掉，再從 StikDebug 開 |
 | SideStore 登入失敗（-45063、HTTP 401） | SideStore 0.7.0 的問題 | 改用 iloader 安裝**每夜建置版** |
 | SideStore 一直沒連上，log 有 `pairing file not loaded` | 沒有設定偏好協定 | Pairing File Management → 長按 Remote Pairing → Set as Preferred |
 | SideStore log 有 `no ipsec interface (required for lockdown on iOS 26.4+)` | 用了 Lockdown | 改用 Remote Pairing |
@@ -202,6 +206,7 @@ ideviceinfo -q com.apple.disk_usage                       # iPad 剩餘空間
 
 Tolkara 的重要檔案（在它的 Documents 裡）：
 - `wolkaraforever.log`：啟動器紀錄（JIT、下載進度）
+- `tolkara-cdn.log`：下載伺服器測速和換伺服器紀錄（`v1.0.21-zhtw3` 起）
 - `external-jit-diagnostics.log`：JIT 和記憶體（`memory checkpoint … available=`）
 - `wolkaraforever-config.json`：版本、地區、語言
 - `World of Warcraft/_forever_/WTF/Config.wtf`：遊戲設定（`portal`、`textLocale`、`audioLocale`）

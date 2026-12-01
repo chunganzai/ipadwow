@@ -7,8 +7,8 @@ This repo runs WoW Forever natively on an iPad with the unofficial **WolkaraFore
 After the first install, **SideStore** re-signs the apps on the iPad every 7 days, so **you no longer need the computer**.
 
 - Test device: iPad mini 8 (A20 Pro, ~12 GB RAM, 256 GB, iPadOS 27.0)
-- Status (2026-11-29): ✅ installed ✅ JIT ✅ game downloaded ✅ Battle.net login, in game ✅ Traditional Chinese UI ✅ on-device re-signing (SideStore)
-- Current build: WolkaraForever **v1.0.21** (fork tag `v1.0.21-zhtw`), signing in with the **browser login** (Battle.net Login (Experimental)), Region set to **Korea**
+- Status (2026-12-01): ✅ installed ✅ JIT ✅ game downloaded ✅ Battle.net login, in game ✅ Traditional Chinese UI ✅ on-device re-signing (SideStore)
+- Current build: WolkaraForever **v1.0.21** (fork tag `v1.0.21-zhtw3`), signing in with the **browser login** (Battle.net Login (Experimental)), Region set to **Korea**; updates pick the fastest download server and switch servers when a download stalls
 - Detailed log and troubleshooting history: [CHANGELOG.md](CHANGELOG.md) (Traditional Chinese)
 - `<TEAM_ID>`, `<GITHUB_USER>`, `<IPAD_APPLE_ID>` and similar are placeholders. Replace them with your own values.
 - These are personal notes, not official WolkaraForever documentation. This repo does not distribute any IPA.
@@ -79,7 +79,9 @@ Tags used on the fork:
 | `v1.0.17-ipa` | v1.0.17 + IPA upload path fix |
 | `v1.0.17-roots` | + bundled root certificates (`TOLKARA_SYSTEM_ROOTS=YES`) |
 | `v1.0.17-zhtw` | + zhTW language option |
-| `v1.0.21-zhtw` | v1.0.21 + the three above + zhTW accepted by the browser login ← **currently used** |
+| `v1.0.21-zhtw` | v1.0.21 + the three above + zhTW accepted by the browser login |
+| `v1.0.21-zhtw2` | + Region Taiwan signs in through KR; the update check measures the CDN hosts and downloads from the fastest |
+| `v1.0.21-zhtw3` | + probe results written to `tolkara-cdn.log`; a download with no data for 20 s, or too slow, switches to the next server ← **currently used** |
 
 ### 2. Prepare the iPad
 1. Install **LocalDevVPN** from the App Store.
@@ -89,7 +91,7 @@ Tags used on the fork:
 ### 3. Install with iloader
 1. Open iloader, sign in with the iPad's Apple ID, and choose **Jkcoxson** as the Anisette server.
 2. Use **Import IPA** to install **StikDebug** (`ipa/StikDebug-3.2.2.ipa`).
-3. Use **Import IPA** to install **WolkaraForever** (`ipa/WolkaraForever-v1.0.21-zhtw-unsigned.ipa`).
+3. Use **Import IPA** to install **WolkaraForever** (`ipa/WolkaraForever-v1.0.21-zhtw3-unsigned.ipa`).
 4. Install **SideStore (nightly)**. The 0.7.0 release could not sign in on this iPad (-45063, HTTP 401).
 5. On the iPad, trust your Apple ID in Settings → General → VPN & Device Management.
 6. Check the entitlements with `ideviceinstaller -l -o list_user -o xml`. Tolkara must have `com.apple.developer.kernel.increased-memory-limit = true`.
@@ -186,7 +188,9 @@ To confirm that JIT worked, look for `an arena was reserved at launch` in `wolka
 | Login `(14400)` | Wrong or expired authenticator code | Enter the code before it changes |
 | In-game login keeps failing with **BLZ51914400** (`14400`): password accepted, authenticator code refused | Battle.net refuses in-game logins from unconfirmed devices; the authenticator or account itself may also be the problem | Use the browser login (v1.0.21). Test a login at battle.net in a **private window on a PC**; if that fails too, the account/authenticator is the problem: reset the password or re-attach the authenticator |
 | The web page says it couldn't verify the account, **BLZBNTTAS00000002** | The server got a wrong email, password or authenticator code, or the authenticator is out of sync | As above. A working PC game does not prove the credentials: it may use the Battle.net desktop app's saved session (`usedToken="true"`) |
-| Browser login succeeds, then **BLZ51901016** when the game starts | Region is Taiwan, so the game connects to `TW.actual.battle.net` | Set Region to **Korea** |
+| Browser login succeeds, then **BLZ51901016** when the game starts | Region is Taiwan, so the game connects to `TW.actual.battle.net` | Set Region to **Korea** (from `v1.0.21-zhtw2`, Region Taiwan also signs in through KR; not tested yet) |
+| Game updates are slow on home Wi-Fi but fine on mobile data | Weak iPad Wi-Fi signal (e.g. -82 dBm on another floor) stalls some connections; with Region Korea the first advertised server, `kr.cdn`, is also slow | Use `v1.0.21-zhtw3`; update near the router, or over USB-C Ethernet or mobile data (see CHANGELOG 2026-12-01) |
+| A new build installed with SideStore behaves like the old one | Tolkara was still in the background, so the old process came back | Swipe Tolkara away in the app switcher, then open it from StikDebug |
 | "Couldn't create passkey" on the sign-in page | The in-app browser cannot use passkeys | Use password + authenticator code |
 | After the first login, the game quits ~5 s after launch | Account sync changed the `Config.wtf` locale to `zhTW`, but the zhTW data wasn't downloaded | Download zhTW in Tolkara, or set `textLocale`/`audioLocale` back to a downloaded locale |
 | Download progress freezes with no error | The network stopped responding and the app kept waiting | Fully close Tolkara and relaunch from StikDebug. Downloaded data is kept |
@@ -212,6 +216,7 @@ ideviceinfo -q com.apple.disk_usage                         # free space on the 
 
 Useful files in Tolkara's Documents:
 - `wolkaraforever.log`: launcher log (JIT, download progress)
+- `tolkara-cdn.log`: download server probes and switches (from `v1.0.21-zhtw3`)
 - `external-jit-diagnostics.log`: JIT and memory (`memory checkpoint … available=`)
 - `wolkaraforever-config.json`: edition, region, language
 - `World of Warcraft/_forever_/WTF/Config.wtf`: game settings (`portal`, `textLocale`, `audioLocale`)

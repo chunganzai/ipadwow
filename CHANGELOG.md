@@ -6,6 +6,59 @@
 
 ---
 
+## 2026-12-01
+
+### 遊戲更新（1.60.1.71139）在 Region Korea 時卡在 manifests（12:51–13:41，✅ 已更新完成）
+
+- 12:51 起 Region 是 `kr`，檢查更新一直停在 `phase=manifests progress=0/0`：13:08 那次等了 21 分鐘沒有進展。
+- 原因：Tolkara 只用 CDN 清單裡第一台 HTTPS 伺服器。`kr` 清單第一台是 `kr.cdn.blizzard.com`，在家裡 Wi-Fi 上很慢（見下方測速）；`tw` 清單第一台是 `level3`。
+- 13:35 改接手機網路後順利完成，13:41 檢查結果 `state=3 error=none`。
+
+### 個人版 v1.0.21-zhtw2：Region Taiwan 走 KR 登入、自動選最快的下載伺服器（13:48 編譯）
+
+- fork 標籤 `v1.0.21-zhtw2` = `v1.0.21-zhtw` 再加兩個 commit：
+  - `BattleNetBrowser.m`：Region 是 Taiwan 時，瀏覽器登入改用 KR（`kr.battle.net` → `KR.actual.battle.net`），不會再出現 BLZ51901016。**Region Taiwan 登入尚未實測**，目前 iPad 仍設 Korea。
+  - `Client.m`（`TKFastestCDN`）：每次檢查更新前，從官方清單的 HTTPS 伺服器加上 level3／us／kr／eu 四台，同時各下載同一個封存檔的前 2MB，選最快的一台下載，10 分鐘內同一個 CDN 設定沿用結果。
+- 這版的測速結果寫不進 Tolkara 的 log（用 `dlsym` 找 `WKLogLine`，正式版找不到），只能從 iPadOS 系統紀錄（`idevicesyslog`）看。
+
+### 家裡 Wi-Fi 下載慢：iPad 測速與訊號（14:10–16:35，調查中）
+
+- **SideStore 安裝後要完全關掉 Tolkara 再開。** 只是切回前景的話，跑的還是背景裡的舊程式（log 寫 `home: back in front`，沒有 `launched`）。另外，安裝路徑（`/var/containers/Bundle/Application/<UUID>`）換了，就代表新版已經裝上；新舊版的版本號都是 `0.1 (1)`，分不出來。
+- **16:20 系統紀錄裡的測速**（anzai，iPad 在和路由器不同的樓層），每台下載 2MB：
+
+  | 伺服器 | 結果 |
+  |---|---|
+  | kr.cdn.blizzard.com | 10 秒只下載到 1.36MB，逾時（約 0.13 MB/s） |
+  | level3.ssl.blizzard.com | 9.7 秒（約 0.2 MB/s） |
+  | us.cdn.blizzard.com | 1.4 秒 |
+  | eu.cdn.blizzard.com | 1.5 秒 |
+
+- **電腦（同一台路由器）測同樣的四台，三種 DNS（路由器、1.1.1.1、8.8.8.8）都是 6～8.5 MB/s。** kr／us／eu 解析出來是同一批 Blizzard 機器（137.221.64.x），所以 iPad 上的快慢差別不在伺服器，而是每條連線的狀況。
+- **iPad 的 Wi-Fi 訊號：** 在不同樓層時 RSSI **-82 dBm**（-67 以上才算好），iPadOS 也判定訊號弱，一直重新掃描，Wi-Fi 輔助會借用行動網路（連線被標成「計量」）。
+- **檢查更新花的時間**（包含 4 台各下載 2MB 的測速）：不同樓層 12～13 秒，**同樓層 1.9 秒**。代表同樓層時短時間下載沒有問題。
+- **過去每次更新的下載速度**（從 log 算，舊版只用一台伺服器）：完整安裝 46GB 平均 3.5 MB/s；有一次 1GB 平均 **0.59 MB/s**，卡住超過 20 秒 **9 次**；其他小更新 4.6～8.5 MB/s。慢的時候大多是下載到一半某條連線卡住，不是一路都慢。
+- **使用者回報：** 跟路由器同一層時，更新還是很慢。目前遊戲沒有新的更新，無法重現，要等下一次遊戲更新時看 `tolkara-cdn.log`。
+- **建議：** 更新時盡量在路由器同一層；iPad mini 可以用 USB-C 有線網路轉接頭；大型更新也可以用手機網路。
+
+### 個人版 v1.0.21-zhtw3：測速寫入檔案、下載卡住時自動換伺服器（17:36 編譯，19:54 安裝）
+
+- fork 標籤 `v1.0.21-zhtw3` = `v1.0.21-zhtw2` 再加一個 commit（`Client.m`）：
+  - 測速結果、伺服器排序、換伺服器的紀錄，都寫進 Tolkara Documents 裡的 **`tolkara-cdn.log`**（超過 1MB 自動清掉重寫）。
+  - 依測速排序伺服器。下載中的連線如果 **20 秒沒有資料**（上游是 30 秒），或 **30 秒後還不到 32 KB/s**，就換成排序裡的下一台，之後所有下載都用新的那台，並寫一行 `cdn switch:`。
+- 編譯：第一次 GitHub 沒分到 macOS 機器（capacity constraints），自動取消；重跑第二次成功。IPA 確認含根憑證、zhTW、新的程式；GitHub release 已刪除。
+- `autobuild/` 改成套用 `v1.0.21-zhtw3` 的最後五個 commit。
+- 19:54 第一次啟動（不同樓層），`tolkara-cdn.log`：
+
+  ```
+  cdn probe: kr.cdn=0.0MB/s level3.ssl=0.0MB/s us.cdn=1.2MB/s eu.cdn=0.0MB/s -> using https://us.cdn.blizzard.com/tpr/wow (advertised https://kr.cdn.blizzard.com/tpr/wow)
+  cdn order: us.cdn > kr.cdn > level3.ssl > eu.cdn
+  ```
+
+  （0.0 表示 10 秒內沒下載完 2MB。）
+- **待驗證：** 下次遊戲更新時，在路由器同一層更新，接電腦讀 `tolkara-cdn.log` 和 `wolkaraforever.log` 的下載進度，看有沒有卡住、有沒有換伺服器、速度多少。
+
+---
+
 ## 2026-11-29
 
 ### 瀏覽器登入成功 → BLZ51901016 → 地區改 Korea 後進入遊戲（12:05–，✅ 已解決）
@@ -29,6 +82,8 @@
 ## 2026-11-28
 
 ### 家裡 Wi-Fi 下遊戲更新很慢，手機熱點正常（調查中，已先改 DNS）
+
+> 後續：12/01 測到 iPad 在不同樓層時 Wi-Fi 訊號只有 -82 dBm，同一台伺服器有的連線快、有的卡住；改 DNS 沒有差別。已在 v1.0.21-zhtw3 加入測速和卡住自動換伺服器，見 2026-12-01。
 
 - **症狀：** 用家裡 Wi-Fi 從 StikDebug 開 Tolkara，如果需要更新，下載很慢；接手機熱點就正常。同一個 Wi-Fi 下，其他 App 的網速都很快。
 - **log 證據**（Tolkara 的 `wolkaraforever.log`，用 ifuse 讀取）：

@@ -12,10 +12,13 @@ set -uo pipefail
 UPSTREAM=jklock/wolkaraforever
 FORK_OWNER=$(gh api user --jq .login 2>/dev/null)
 FORK=${FORK_OWNER:-unknown}/wolkaraforever
-# The zhTW patches, kept on the fork tag v1.0.21-zhtw (its last two commits):
-#   ~1  offer Traditional Chinese (zhTW) as a download language
-#   ~0  accept zhTW in the Battle.net browser login handoff
-PATCH_TAG=v1.0.21-zhtw
+# Our patches, kept on the fork tag v1.0.21-zhtw3 (its last five commits):
+#   ~4  offer Traditional Chinese (zhTW) as a download language
+#   ~3  accept zhTW in the Battle.net browser login handoff
+#   ~2  Region Taiwan signs in through the KR Battle.net login
+#   ~1  download updates from the fastest Blizzard CDN host
+#   ~0  log CDN probes to Documents/tolkara-cdn.log; switch host when a download stalls
+PATCH_TAG=v1.0.21-zhtw3
 STATE=$HOME/.local/state/ipadwow-autobuild
 WORK=$HOME/.cache/ipadwow-autobuild
 IPA_DIR=$HOME/ipadwow/ipa
@@ -56,14 +59,17 @@ if ! grep -q 'export TOLKARA_SYSTEM_ROOTS=YES' wolkaraforever/tools/package_ipa.
     fail "$TAG 的 package_ipa.sh 不再預設含根憑證，需要手動處理"
 fi
 GITID=(-c "user.name=$FORK_OWNER" -c "user.email=$FORK_OWNER@users.noreply.github.com")
-if ! git "${GITID[@]}" cherry-pick "$PATCH_TAG~1" "$PATCH_TAG" >>"$LOG" 2>&1; then
+if ! git "${GITID[@]}" cherry-pick "$PATCH_TAG~4" "$PATCH_TAG~3" "$PATCH_TAG~2" "$PATCH_TAG~1" "$PATCH_TAG" >>"$LOG" 2>&1; then
     git cherry-pick --abort 2>/dev/null
-    fail "zhTW 修改套不上 $TAG（程式改動有衝突），需要手動處理"
+    fail "我們的修改套不上 $TAG（程式改動有衝突），需要手動處理"
 fi
 for f in wolkaraforever/WoW/WoWViewController.m wolkaraforever/Shell/WolkaraForeverConfig.m \
          wolkaraforever/WoW/BattleNetSession.m wolkaraforever/Shell/en.lproj/Localizable.strings; do
     grep -q zhTW "$f" || fail "套用後 $f 沒有 zhTW"
 done
+grep -q 'TKFastestCDN(cdnInfo' wolkaraforever/WoW/Client.m || fail "套用後沒有最快伺服器修改"
+grep -q 'TKCDNFailover(target' wolkaraforever/WoW/Client.m || fail "套用後沒有卡住換伺服器修改"
+grep -q '_region=@"kr"' wolkaraforever/WoW/BattleNetBrowser.m || fail "套用後沒有 KR 登入修改"
 # Any new locale whitelist upstream added that still lacks zhTW: warn, do not guess.
 missing=$(git grep -n '@"enUS",[ ]*@"frFR"' -- 'wolkaraforever/*.m' ':!*tests*' | grep -v zhTW || true)
 [ -n "$missing" ] && log "WARNING locale lists without zhTW:"$'\n'"$missing"
