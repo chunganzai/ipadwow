@@ -6,6 +6,29 @@
 
 ---
 
+## 2026-12-04
+
+### 個人版 v1.0.24-zhtw：上游 v1.0.24 加上原本的五個修改（12:49 編譯，待安裝）
+
+- **上游 v1.0.22～v1.0.24 的重點**（v1.0.21 之後）：
+  - 瀏覽器登入可以「保持登入」（#169），也可以記住遊戲密碼（#131）。
+  - 新增 China 地區和簡體中文 zhCN（#161）；改地區時會一起改 Config.wtf 的 portal（#140）。
+  - 內建插件目錄（#166）、省電模式（#138）、通話後恢復聲音（#120）、下載網路診斷（#119）、短暫鎖定螢幕後不中斷遊戲（#156、#157）。
+  - IPA 預設含根憑證。
+- **自動編譯失敗：** 12/03 22:02 和 12/04 10:07 兩次，因為上游加了 zhCN，我們的 zhTW 修改在 `WoWViewController.m` 和三個語系檔衝突。
+- **手動解衝突：** zhTW 加在上游 zhCN 旁邊（下載語言選單、預設語言、啟動時的檢查、`WolkaraForeverConfig.m`、語系名稱）。另外，裝置語言是繁體中文（zh-Hant／TW／HK／MO）時預設選 zhTW；上游原本一律選 zhCN。其餘四個修改直接套用，沒有衝突。
+- **推送被拒：** gh token 沒有 `workflow` 權限，而上游在 v1.0.21 之後改了 `.github/workflows`（新增 ci.yml、validate.yml，release.yml 改用他們自己的 `xcode-27` runner），所以帶有這些提交的標籤推不上 fork。
+  - 解法：把結果壓成一個提交，接在 fork 已有的 `v1.0.21-zhtw3` 後面，沿用舊的 `release.yml`（macos-26）。`package_ipa.sh` 現在拒絕 `TOLKARA_SYSTEM_ROOTS=NO`，舊 workflow 會傳 NO，所以讓它略過這個檢查（一律含根憑證）。
+  - fork 標籤 `v1.0.24-zhtw` 就是這個壓縮提交；完整的五個修改提交留在本機 `~/.cache/ipadwow-autobuild/wf` 的 `full-v1.0.24-zhtw` 分支。
+- **編譯：** 第一次就成功（macos-26）。IPA 確認含根憑證、zhTW，bundle 仍是 `local.tolkara.app`（覆蓋安裝會保留遊戲資料）。GitHub release 已刪除。
+  - `ipa/WolkaraForever-v1.0.24-zhtw-unsigned.ipa`（10,231,376 bytes）
+  - 已複製到 SideStore Documents：`Tolkara-v1.0.24-zhtw.ipa`
+- **autobuild 改版：** 修改改存成 `autobuild/patches/*.patch`，用 `git am -3` 套用，再用同樣的壓縮方式推送，不需要 `workflow` 權限。`last-built` 設為 v1.0.24。
+- **安裝方式：** iPad 上 SideStore → My Apps → ＋ → 選 `Tolkara-v1.0.24-zhtw.ipa`。裝好後**完全關掉 Tolkara**（往上滑掉）再從 StikDebug 開。
+- **待驗證：** Region = Korea、Battle.net Login (Experimental) 仍開啟；下載語言仍是 zhTW；瀏覽器登入能進遊戲；新的「保持登入」能不能讓下次不用再輸入驗證碼。
+
+---
+
 ## 2026-12-03
 
 ### 第一次用 v1.0.21-zhtw3 更新（anzai、路由器同一層，10:21–10:29）

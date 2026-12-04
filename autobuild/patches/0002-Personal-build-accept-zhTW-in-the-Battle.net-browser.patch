@@ -1,0 +1,35 @@
+From 8cbda258d9ac337553c10244937e6c40d1f012cf Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 17:37:19 +0800
+Subject: [PATCH 2/5] Personal build: accept zhTW in the Battle.net browser
+ login handoff
+
+---
+ wolkaraforever/WoW/BattleNetSession.m | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/wolkaraforever/WoW/BattleNetSession.m b/wolkaraforever/WoW/BattleNetSession.m
+index b193fab..fedcd7e 100644
+--- a/wolkaraforever/WoW/BattleNetSession.m
++++ b/wolkaraforever/WoW/BattleNetSession.m
+@@ -82,7 +82,7 @@ static BOOL TokenPresent(NSString *domain) {
+ }
+ BOOL TKBattleNetWriteTicket(NSString *ticket, NSString *userName, NSString *region, NSString *locale, NSString *domain) {
+     if (![@[@"US",@"EU",@"KR",@"TW"] containsObject:region] ||
+-        ![@[@"enUS",@"frFR",@"deDE",@"esES"] containsObject:locale]) return NO;
++        ![@[@"enUS",@"frFR",@"deDE",@"esES",@"zhTW"] containsObject:locale]) return NO;
+     NSData *encoded=TKBattleNetEncodeLaunchTicket(ticket,userName);
+     if (!encoded) return NO;
+     TKBattleNetClearTicket(domain);
+@@ -131,7 +131,7 @@ static void ClearHandOffLocked(void) {
+     [self clear];
+     NSString *upper=region.uppercaseString;
+     if (!TicketValid(ticket) || ![@[@"US",@"EU",@"KR",@"TW"] containsObject:upper] ||
+-        ![@[@"enUS",@"frFR",@"deDE",@"esES"] containsObject:locale]) {
++        ![@[@"enUS",@"frFR",@"deDE",@"esES",@"zhTW"] containsObject:locale]) {
+         WKLog("battle-login", @"callback refused: invalid result");
+         return NO;
+     }
+-- 
+2.43.0
+

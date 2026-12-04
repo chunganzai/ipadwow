@@ -1,0 +1,198 @@
+From db542a3631c08dc6767c7ab3019d601c41fe9289 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 16:54:52 +0800
+Subject: [PATCH 5/5] Personal build: log CDN probes to a file and switch CDN
+ host when a download stalls
+
+The probe result now also goes to Documents/tolkara-cdn.log (the app log hook
+was not reachable from the release build). Hosts are ranked by probe speed;
+a timed out, dropped or trickling (<32 KiB/s after 30 s) transfer moves every
+later request to the next host. Request idle timeout 30 s -> 20 s.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/WoW/Client.m | 107 ++++++++++++++++++++++++++++++++----
+ 1 file changed, 96 insertions(+), 11 deletions(-)
+
+diff --git a/wolkaraforever/WoW/Client.m b/wolkaraforever/WoW/Client.m
+index 105e630..4a14181 100644
+--- a/wolkaraforever/WoW/Client.m
++++ b/wolkaraforever/WoW/Client.m
+@@ -3,6 +3,62 @@
+ #include <time.h>
+ #include <dlfcn.h>
+ 
++// ---- Personal build: CDN host failover ------------------------------------------------
++// The CDN probe below ranks the Blizzard hosts by measured speed. Every request to one of
++// those hosts is sent to the currently active host; a timed out, dropped or stalled
++// transfer moves the active host to the next one in the ranking before it is retried.
++// Probe results and switches are appended to Documents/tolkara-cdn.log.
++static NSObject *TKCDNLock(void) {
++    static NSObject *lock; static dispatch_once_t once;
++    dispatch_once(&once, ^{ lock=[NSObject new]; });
++    return lock;
++}
++static NSArray<NSString *> *TKCDNRanked;
++static NSString *TKCDNActive;
++typedef void (*TKCDNLogFn)(const char *, NSString *, ...);
++static void TKCDNLog(NSString *line) {
++    static TKCDNLogFn sink; static NSString *path; static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        sink=(TKCDNLogFn)dlsym(RTLD_DEFAULT, "WKLogLine");
++        NSString *documents=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
++        if (documents.length) path=[documents stringByAppendingPathComponent:@"tolkara-cdn.log"];
++    });
++    if (sink) sink("wow", @"%@", line);
++    NSLog(@"[wow] %@", line);
++    if (!path) return;
++    time_t now=time(NULL); struct tm local; char stamp[32]="";
++    if (localtime_r(&now, &local)) strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M:%S", &local);
++    NSData *entry=[[NSString stringWithFormat:@"%s %@\n", stamp, line] dataUsingEncoding:NSUTF8StringEncoding];
++    @synchronized (TKCDNLock()) {
++        NSFileManager *files=NSFileManager.defaultManager;
++        if ([[files attributesOfItemAtPath:path error:nil] fileSize]>1024*1024) [files removeItemAtPath:path error:nil];
++        if (![files fileExistsAtPath:path]) [files createFileAtPath:path contents:nil attributes:nil];
++        NSFileHandle *handle=[NSFileHandle fileHandleForWritingAtPath:path];
++        @try { [handle seekToEndOfFile]; [handle writeData:entry]; } @catch (NSException *ignored) { (void)ignored; }
++        [handle closeFile];
++    }
++}
++static NSURL *TKCDNRewrite(NSURL *url) {
++    NSString *host=url.host.lowercaseString, *active=nil;
++    @synchronized (TKCDNLock()) { if ([TKCDNRanked containsObject:host]) active=TKCDNActive; }
++    if (!active.length || [active isEqualToString:host]) return url;
++    NSURLComponents *components=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
++    components.host=active;
++    return components.URL?:url;
++}
++static void TKCDNFailover(NSURL *url, NSError *failure) {
++    NSString *host=url.host.lowercaseString, *next=nil;
++    @synchronized (TKCDNLock()) {
++        NSUInteger index=[TKCDNRanked indexOfObject:host];
++        // Only the first failure on the active host moves it; siblings follow the switch.
++        if (index==NSNotFound || TKCDNRanked.count<2 || ![TKCDNActive isEqualToString:host]) return;
++        next=TKCDNRanked[(index+1)%TKCDNRanked.count]; TKCDNActive=next;
++    }
++    TKCDNLog([NSString stringWithFormat:@"cdn switch: %@ failed (%ld %@) -> %@", host, (long)failure.code,
++              failure.localizedDescription, next]);
++}
++// ----------------------------------------------------------------------------------------
++
+ // A client reuses one connection pool with bounded concurrent transfers. No cookies,
+ // credentials, redirects, HTTP fallback, or application-installation writes.
+ @interface TKWoWTransfer : NSObject <NSURLSessionDataDelegate>
+@@ -12,6 +68,7 @@
+ @property(nonatomic) NSString *range;
+ @property(nonatomic) dispatch_semaphore_t done;
+ @property(nonatomic) NSURLSessionDataTask *task;
++@property(nonatomic) CFAbsoluteTime started;
+ @end
+ @implementation TKWoWTransfer
+ - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task
+@@ -28,7 +85,17 @@
+     (void)session;
+     if (data.length>self.limit-self.data.length) {
+         self.error=TKWoWError(@"Download exceeds its size limit."); [task cancel];
+-    } else [self.data appendData:data];
++    } else {
++        [self.data appendData:data];
++        // Personal build: a transfer still trickling under 32 KiB/s after 30 s counts as
++        // a timeout, so the retry moves it to another CDN host instead of waiting on it.
++        CFAbsoluteTime elapsed=CFAbsoluteTimeGetCurrent()-self.started;
++        if (self.started>0 && elapsed>30 && self.data.length<elapsed*32768 && !self.error) {
++            self.error=[NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorTimedOut
++                userInfo:@{NSLocalizedDescriptionKey:@"The download is too slow."}];
++            [task cancel];
++        }
++    }
+ }
+ - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
+     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
+@@ -157,7 +224,8 @@ static const NSUInteger TKWoWWindowTransfers=4;
+     NSURLSessionConfiguration *config=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+     config.HTTPCookieStorage=nil;config.URLCredentialStorage=nil;config.URLCache=nil;
+     config.requestCachePolicy=NSURLRequestReloadIgnoringLocalCacheData;
+-    config.timeoutIntervalForRequest=30;config.timeoutIntervalForResource=300;
++    // Personal build: 20 s without any data is a stall (upstream waits 30 s).
++    config.timeoutIntervalForRequest=20;config.timeoutIntervalForResource=300;
+     config.HTTPMaximumConnectionsPerHost=4;
+     config.HTTPAdditionalHeaders=@{@"Accept-Encoding":@"identity"};return config;
+ }
+@@ -217,12 +285,14 @@ static BOOL RetryableNetworkError(NSError *error) {
+     NSError *failure=nil;
+     for (NSUInteger attempt=0; ; attempt++) {
+         NSData *data;
++        NSURL *target=TKCDNRewrite(url);
+         @autoreleasepool {
+             failure=nil;
+-            data=[self attemptURL:url offset:offset size:size limit:limit error:&failure];
++            data=[self attemptURL:target offset:offset size:size limit:limit error:&failure];
+         }
+         if (data) return data;
+         if (attempt>=TKWoWRetryDelayCount || !RetryableNetworkError(failure)) break;
++        TKCDNFailover(target, failure);
+         NSTimeInterval delay=TKWoWRetryDelays[attempt];
+         NSLog(@"[wow-update] Network error %ld; retrying request in %.0f s.",(long)failure.code,delay);
+         // The delay is not an active transfer slot: hand the range window back so
+@@ -271,7 +341,8 @@ static BOOL RetryableNetworkError(NSError *error) {
+         [request setValue:[@"bytes=" stringByAppendingString:bounds] forHTTPHeaderField:@"Range"];
+         transfer.range=[@"bytes " stringByAppendingString:bounds];
+     }
+-    transfer.task=[_session dataTaskWithRequest:request];[_transfers add:transfer];[transfer.task resume];
++    transfer.task=[_session dataTaskWithRequest:request];[_transfers add:transfer];
++    transfer.started=CFAbsoluteTimeGetCurrent();[transfer.task resume];
+     [_lock unlock];
+     // Delegate completion is guaranteed by the resource timeout/cancellation.
+     dispatch_semaphore_wait(transfer.done,DISPATCH_TIME_FOREVER);
+@@ -389,12 +460,6 @@ static NSUInteger ManifestSize(NSString *text) {
+ // the same tpr/wow content, so probe each candidate with a 2 MiB range of the build's
+ // first archive, in parallel and with short timeouts, and keep the fastest. Any failure
+ // falls back to upstream's choice. The result is reused for ten minutes per CDN config.
+-typedef void (*TKCDNLogFn)(const char *, NSString *, ...);
+-static void TKCDNLog(NSString *line) {
+-    static TKCDNLogFn sink; static dispatch_once_t once;
+-    dispatch_once(&once, ^{ sink=(TKCDNLogFn)dlsym(RTLD_DEFAULT, "WKLogLine"); });
+-    if (sink) sink("wow", @"%@", line); else NSLog(@"[wow] %@", line);
+-}
+ static NSData *TKCDNGet(NSURLSession *session, NSURL *url, NSString *range, NSInteger *status) {
+     NSMutableURLRequest *request=[NSMutableURLRequest requestWithURL:url];
+     if (range) [request setValue:range forHTTPHeaderField:@"Range"];
+@@ -449,7 +514,17 @@ static NSString *TKFastestCDN(NSString *preferred, NSString *servers, NSString *
+         }
+         if (archive) break;
+     }
+-    if (!archive) { [session invalidateAndCancel]; TKCDNLog(@"cdn probe: no archive to measure; keeping the advertised host"); return preferred; }
++    if (!archive) {
++        [session invalidateAndCancel];
++        NSString *advertised=[NSURL URLWithString:preferred].host.lowercaseString;
++        if (advertised.length) {
++            NSMutableArray *ranked=[NSMutableArray arrayWithObject:advertised];
++            for (NSString *host in hosts) if (![ranked containsObject:host]) [ranked addObject:host];
++            @synchronized (TKCDNLock()) { TKCDNRanked=[ranked copy]; TKCDNActive=advertised; }
++        }
++        TKCDNLog(@"cdn probe: no archive to measure; keeping the advertised host");
++        return preferred;
++    }
+     NSString *archivePath=[NSString stringWithFormat:@"tpr/wow/data/%@/%@/%@",[archive substringToIndex:2],
+                            [archive substringWithRange:NSMakeRange(2,2)],archive];
+     NSMutableDictionary<NSString *, NSNumber *> *speeds=[NSMutableDictionary new];
+@@ -478,6 +553,16 @@ static NSString *TKFastestCDN(NSString *preferred, NSString *servers, NSString *
+     TKCDNLog([NSString stringWithFormat:@"cdn probe: %@ -> using %@ (advertised %@)",
+               [report componentsJoinedByString:@" "],chosen,preferred]);
+     if (best) @synchronized (memo) { memo[cdnConfig]=@[chosen,[NSDate date]]; }
++    NSArray *ranked;
++    @synchronized (speeds) {
++        ranked=[hosts sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSString *a, NSString *b) {
++            double x=speeds[a].doubleValue, y=speeds[b].doubleValue;
++            return x>y ? NSOrderedAscending : x<y ? NSOrderedDescending : NSOrderedSame;
++        }];
++    }
++    NSString *active=[NSURL URLWithString:chosen].host.lowercaseString;
++    @synchronized (TKCDNLock()) { TKCDNRanked=ranked; TKCDNActive=active; }
++    TKCDNLog([NSString stringWithFormat:@"cdn order: %@", [ranked componentsJoinedByString:@" > "]]);
+     return chosen;
+ }
+ // ----------------------------------------------------------------------------------------
+-- 
+2.43.0
+

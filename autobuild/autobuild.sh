@@ -12,13 +12,17 @@ set -uo pipefail
 UPSTREAM=jklock/wolkaraforever
 FORK_OWNER=$(gh api user --jq .login 2>/dev/null)
 FORK=${FORK_OWNER:-unknown}/wolkaraforever
-# Our patches, kept on the fork tag v1.0.21-zhtw3 (its last five commits):
-#   ~4  offer Traditional Chinese (zhTW) as a download language
-#   ~3  accept zhTW in the Battle.net browser login handoff
-#   ~2  Region Taiwan signs in through the KR Battle.net login
-#   ~1  download updates from the fastest Blizzard CDN host
-#   ~0  log CDN probes to Documents/tolkara-cdn.log; switch host when a download stalls
-PATCH_TAG=v1.0.21-zhtw3
+# Our patches, as files in patches/ (exported from v1.0.24 + our five commits):
+#   0001 offer Traditional Chinese (zhTW) as a download language (next to upstream zhCN)
+#   0002 accept zhTW in the Battle.net browser login handoff
+#   0003 Region Taiwan signs in through the KR Battle.net login
+#   0004 download updates from the fastest Blizzard CDN host
+#   0005 log CDN probes to Documents/tolkara-cdn.log; switch host when a download stalls
+PATCH_DIR=$(cd "$(dirname "$0")" && pwd)/patches
+# The gh token has no `workflow` scope, so nothing pushed may change .github/workflows.
+# The build is pushed as one squashed commit on top of WF_BASE (a tag already on the fork),
+# keeping WF_BASE's workflows (macos-26 release.yml).
+WF_BASE=v1.0.21-zhtw3
 STATE=$HOME/.local/state/ipadwow-autobuild
 WORK=$HOME/.cache/ipadwow-autobuild
 IPA_DIR=$HOME/ipadwow/ipa
@@ -59,8 +63,8 @@ if ! grep -q 'export TOLKARA_SYSTEM_ROOTS=YES' wolkaraforever/tools/package_ipa.
     fail "$TAG 的 package_ipa.sh 不再預設含根憑證，需要手動處理"
 fi
 GITID=(-c "user.name=$FORK_OWNER" -c "user.email=$FORK_OWNER@users.noreply.github.com")
-if ! git "${GITID[@]}" cherry-pick "$PATCH_TAG~4" "$PATCH_TAG~3" "$PATCH_TAG~2" "$PATCH_TAG~1" "$PATCH_TAG" >>"$LOG" 2>&1; then
-    git cherry-pick --abort 2>/dev/null
+if ! git "${GITID[@]}" am -3 -q "$PATCH_DIR"/*.patch >>"$LOG" 2>&1; then
+    git am --abort 2>/dev/null
     fail "我們的修改套不上 $TAG（程式改動有衝突），需要手動處理"
 fi
 for f in wolkaraforever/WoW/WoWViewController.m wolkaraforever/Shell/WolkaraForeverConfig.m \
@@ -74,7 +78,16 @@ grep -q '_region=@"kr"' wolkaraforever/WoW/BattleNetBrowser.m || fail "套用後
 missing=$(git grep -n '@"enUS",[ ]*@"frFR"' -- 'wolkaraforever/*.m' ':!*tests*' | grep -v zhTW || true)
 [ -n "$missing" ] && log "WARNING locale lists without zhTW:"$'\n'"$missing"
 
-# 2. Push our tag and build with the workflow from that tag.
+# 2. Squash onto WF_BASE keeping its workflows, push our tag, build with that release.yml.
+git branch -f "full-$OUR_TAG" HEAD
+git rm -rq --cached .github/workflows && rm -rf .github/workflows
+git checkout "$WF_BASE" -- .github/workflows || fail "restore workflows from $WF_BASE"
+# The old release.yml passes TOLKARA_SYSTEM_ROOTS=NO, which package_ipa.sh now refuses.
+sed -i 's/^if \[ "\${TOLKARA_SYSTEM_ROOTS:-YES}" = "NO" \]; then$/if false; then # personal build: old release.yml passes NO/' wolkaraforever/tools/package_ipa.sh
+grep -q '^if false; then # personal build' wolkaraforever/tools/package_ipa.sh || fail "package_ipa.sh 的根憑證檢查改了，需要手動處理"
+git add -A
+squash=$(git "${GITID[@]}" commit-tree "$(git write-tree)" -p "$WF_BASE" -m "$OUR_TAG: upstream $TAG + personal patches (squashed, workflows from $WF_BASE)") || fail "squash"
+git reset -q --hard "$squash"
 git tag -f "$OUR_TAG" >/dev/null
 git push -q -f origin "refs/tags/$OUR_TAG" >>"$LOG" 2>&1 || fail "push $OUR_TAG"
 [ "$(git ls-remote origin "refs/tags/$OUR_TAG" | cut -f1)" = "$(git rev-parse HEAD)" ] || fail "遠端標籤 SHA 不符"
