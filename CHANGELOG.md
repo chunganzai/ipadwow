@@ -8,7 +8,7 @@
 
 ## 2026-12-04
 
-### 個人版 v1.0.24-zhtw：上游 v1.0.24 加上原本的五個修改（12:49 編譯，待安裝）
+### 個人版 v1.0.24-zhtw：上游 v1.0.24 加上原本的五個修改（12:49 編譯，12:54 安裝，✅ 13:03 進入遊戲）
 
 - **上游 v1.0.22～v1.0.24 的重點**（v1.0.21 之後）：
   - 瀏覽器登入可以「保持登入」（#169），也可以記住遊戲密碼（#131）。
@@ -25,7 +25,13 @@
   - 已複製到 SideStore Documents：`Tolkara-v1.0.24-zhtw.ipa`
 - **autobuild 改版：** 修改改存成 `autobuild/patches/*.patch`，用 `git am -3` 套用，再用同樣的壓縮方式推送，不需要 `workflow` 權限。`last-built` 設為 v1.0.24。
 - **安裝方式：** iPad 上 SideStore → My Apps → ＋ → 選 `Tolkara-v1.0.24-zhtw.ipa`。裝好後**完全關掉 Tolkara**（往上滑掉）再從 StikDebug 開。
-- **待驗證：** Region = Korea、Battle.net Login (Experimental) 仍開啟；下載語言仍是 zhTW；瀏覽器登入能進遊戲；新的「保持登入」能不能讓下次不用再輸入驗證碼。
+- **安裝後驗證（12:54–13:03）：**
+  - 安裝路徑換成新的，12:54 是全新啟動（`launched`），不是舊程式回到前景。外部 JIT 正常：1GB arena 可執行。
+  - 設定都保留：`WoWRegion=kr`、`WoWLocale=zhTW`；Config.wtf 是 `portal "KR"`、textLocale／audioLocale `zhTW`；遊戲資料 54GB 還在。
+  - 新版第一次檢查會**重新驗證全部檔案**：51GB 花了約 2.5 分鐘（12:54:16–12:56:52），實際下載只有 14KB，結果 `state=3 error=none`。
+  - `tolkara-cdn.log` 測速正常：level3 1.2、kr 0.9、us 0.5、eu 0.4 MB/s → 用 level3。
+  - 13:01 按 Play 開啟官方登入網頁 → 13:03:33 `callback accepted` → `handoff written` → 13:03:43 `the game is running`，**✅ 進入遊戲**。
+- **還沒試：** 新的「保持登入」（#169）。要在 Tolkara 主畫面的 Battle.net Login 選單開啟，下次按 Play 時看能不能不用再輸入驗證碼。
 
 ---
 
