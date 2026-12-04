@@ -27,6 +27,12 @@ After the first install, **SideStore** re-signs the apps on the iPad every 7 day
 
 Left: the login screen. Right: in game at Gadgetzan, Tanaris. The character name and chat are redacted.
 
+<p>
+  <img src="photos/launcher-zh-hant.jpg" width="80%" alt="The Tolkara launcher in Traditional Chinese">
+</p>
+
+The Tolkara launcher in Traditional Chinese (personal build v1.0.24-zhtw2). Upstream ships English, French and German only; this build adds a complete Traditional Chinese string table, used automatically when the iPad's language is Chinese.
+
 ---
 
 ## How it works
