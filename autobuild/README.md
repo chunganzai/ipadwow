@@ -4,7 +4,7 @@ systemd user timer `ipad-autobuild.timer`，每天 10:00、22:00 執行 `autobui
 
 流程：
 1. 查 `jklock/wolkaraforever` 最新的正式 release，和上次編譯的版本比對（記在 `~/.local/state/ipadwow-autobuild/last-built`）
-2. 有新版：在上游標籤上用 `git am -3` 套用 `patches/` 裡的五個修改（zhTW 下載語言、瀏覽器登入接受 zhTW、Region Taiwan 走 KR 登入、自動選最快的下載伺服器、測速結果寫入 `tolkara-cdn.log` 並在下載卡住時換伺服器）。這些 patch 是從 v1.0.24 匯出的；上游 v1.0.24 起已內建 zhCN，zhTW 排在旁邊。萬一上游改掉根憑證的預設，就停下來通知
+2. 有新版：在上游標籤上用 `git am -3` 套用 `patches/` 裡的六個修改（zhTW 下載語言、瀏覽器登入接受 zhTW、Region Taiwan 走 KR 登入、自動選最快的下載伺服器、測速結果寫入 `tolkara-cdn.log` 並在下載卡住時換伺服器、Tolkara 介面繁體中文）。上游新增的介面字串若還沒翻譯，會顯示英文並發通知。這些 patch 是從 v1.0.24 匯出的；上游 v1.0.24 起已內建 zhCN，zhTW 排在旁邊。萬一上游改掉根憑證的預設，就停下來通知
 3. GitHub 的 gh token 沒有 `workflow` 權限，推送的提交不能更動 `.github/workflows`。所以把整個結果**壓成一個提交**，接在 fork 已有的 `v1.0.21-zhtw3` 後面，沿用它的舊 `release.yml`（macos-26），並讓 `package_ipa.sh` 忽略舊 workflow 傳入的 `TOLKARA_SYSTEM_ROOTS=NO`。完整（未壓縮）的分支留在本機 `full-<版本>-zhtw`。推送 `<版本>-zhtw` 標籤後雲端編譯；macos-26 runner 排不到時，自動 rerun 最多 6 次
 4. 下載 IPA → 檢查有根憑證和 zhTW → **刪除 GitHub release**（標籤保留）→ 存成 `ipa/WolkaraForever-<版本>-zhtw-unsigned.ipa`
 5. iPad 有接上電腦的話，順便複製到 SideStore 的 Documents

@@ -1,7 +1,7 @@
 From db542a3631c08dc6767c7ab3019d601c41fe9289 Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 16:54:52 +0800
-Subject: [PATCH 5/5] Personal build: log CDN probes to a file and switch CDN
+Subject: [PATCH 5/6] Personal build: log CDN probes to a file and switch CDN
  host when a download stalls
 
 The probe result now also goes to Documents/tolkara-cdn.log (the app log hook

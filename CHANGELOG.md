@@ -31,7 +31,23 @@
   - 新版第一次檢查會**重新驗證全部檔案**：51GB 花了約 2.5 分鐘（12:54:16–12:56:52），實際下載只有 14KB，結果 `state=3 error=none`。
   - `tolkara-cdn.log` 測速正常：level3 1.2、kr 0.9、us 0.5、eu 0.4 MB/s → 用 level3。
   - 13:01 按 Play 開啟官方登入網頁 → 13:03:33 `callback accepted` → `handoff written` → 13:03:43 `the game is running`，**✅ 進入遊戲**。
-- **還沒試：** 新的「保持登入」（#169）。要在 Tolkara 主畫面的 Battle.net Login 選單開啟，下次按 Play 時看能不能不用再輸入驗證碼。
+- **「保持登入」（#169）✅ 成功：**
+  - 13:06 在 Battle.net Login 選單開啟「Stay signed in」（log `stay signed in on`），按 Play 用網頁登入一次，13:07 進入遊戲。
+  - 13:09 重開 Tolkara 按 Play：先要求 Face ID（`unlocking the kept sign-in` → 3 秒後 `kept sign-in unlocked`），接著在背景向保存的登入要啟動憑證（`browser opened: official sign-in page (kept session, not shown)`），1.3 秒後 `callback accepted`，13:09:20 進入遊戲。**不用開登入網頁、不用輸入驗證碼。**
+  - 保存的登入在 Battle.net 結束該 session 之前都有效；關閉「保持登入」、停用實驗登入或「Clear sign-in data」會移除它。
+
+### 個人版 v1.0.24-zhtw2：Tolkara 介面全部繁體中文（13:12 編譯，13:14 安裝，✅）
+
+- **新增第六個修改**（fork 本機分支 `full-v1.0.24-zhtw` 的 `Personal build: Traditional Chinese (zh-Hant) app language`）：
+  - 新增 `wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings`：英文字串表的 **872 個字串全部翻成繁體中文**（台灣用語，例如插件、手把、開始遊戲），格式參數（`%@`、`%lu`、`%1$@`…）和英文版一致。
+  - `WKLocalization`：新增 App 語言「繁體中文」（設定值 `zh-Hant`）。「系統預設」遇到 zh-Hant／zh-TW／zh-HK／zh-MO 會選繁體中文；簡體中文沒有字串表，維持退回英文。遊戲內觸控按鈕那一側（`AKHostLocalization.m`）也同樣處理。
+  - App 語言第一次切成中文時，會詢問要不要把遊戲語言也改成 zhTW（和德文、法文的做法一樣）。目前遊戲已經是 zhTW，所以不會出現。
+  - `overlay.map` 加入新字串表；`check_localization.py` 也檢查 zh-Hant：872 個字串和格式參數都和英文一致。
+- 範圍：Tolkara 自己畫的介面，包括主畫面、設定、插件管理、觸控按鈕、效能資訊、登入選單、錯誤訊息。不包括遊戲本身（已經是 zhTW）、Battle.net 官方登入網頁，以及程式裡少數寫死、沒有放進字串表的英文（例如部分診斷畫面）。
+- 編譯：做法和 zhtw 一樣（壓縮提交、舊 release.yml），第一次就成功。IPA 含根憑證和 `zh-Hant.lproj`（872 個字串），bundle 不變。GitHub release 已刪除。
+  - `ipa/WolkaraForever-v1.0.24-zhtw2-unsigned.ipa`（10,256,637 bytes），SideStore Documents：`Tolkara-v1.0.24-zhtw2.ipa`
+- **安裝後驗證：** 13:14:21 全新啟動（新的安裝路徑）。log 寫 `drawing the page in zh-Hant (繁體中文 — 系統預設)`：iPad 系統語言是中文，所以**不用手動切換就自動顯示中文**。以前同樣是「系統預設」，因為沒有中文字串表才退回英文。log 沒有任何 `has no zh-Hant string`（缺翻譯）紀錄。13:14:32 檢查更新 `state=3 error=none`（不用再重新驗證 51GB）。設定都保留：Region kr、WoWLocale zhTW。
+- **autobuild：** `patches/` 現在有六個 patch。套用後會執行 `check_localization.py`：上游新版如果加了還沒翻譯的介面字串，該字串會顯示英文，並跳出通知提醒補翻譯。
 
 ---
 
