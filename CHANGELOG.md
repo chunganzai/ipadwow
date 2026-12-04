@@ -49,6 +49,30 @@
 - **安裝後驗證：** 13:14:21 全新啟動（新的安裝路徑）。log 寫 `drawing the page in zh-Hant (繁體中文 — 系統預設)`：iPad 系統語言是中文，所以**不用手動切換就自動顯示中文**。以前同樣是「系統預設」，因為沒有中文字串表才退回英文。log 沒有任何 `has no zh-Hant string`（缺翻譯）紀錄。13:14:32 檢查更新 `state=3 error=none`（不用再重新驗證 51GB）。設定都保留：Region kr、WoWLocale zhTW。
 - **autobuild：** `patches/` 現在有六個 patch。套用後會執行 `check_localization.py`：上游新版如果加了還沒翻譯的介面字串，該字串會顯示英文，並跳出通知提醒補翻譯。
 
+### 個人版 v1.0.24-zhtw3：寫死在程式裡的英文也翻成中文（13:27 編譯，13:29 安裝，✅）
+
+- **第七個修改** `Personal build: Traditional Chinese for hard-coded English`：
+  - 新增 `TKZhHant.h/.m` 和對照表 `zh-Hant.lproj/Phrases.strings`（244 條），**在顯示到畫面時**才把英文換成中文。App 語言不是繁中時完全不動，**log 檔一律維持英文**（檢查狀態要靠英文 log）。
+  - 套用的地方：
+    - **所有彈出視窗**：攔截 `UIAlertController`／`UIAlertAction` 的建立，所以遊戲更新、插件、語音約 150 種錯誤訊息，不管從哪裡跳出來都會翻譯。
+    - 啟動頁的狀態文字（`TKZhHantLabel`）。
+    - 插件瀏覽的錯誤訊息。
+    - **診斷頁**和各項診斷報告：主機診斷、載入器檢查、著色器測試等。
+    - 啟動進度，例如「目前：載入 App 執行檔 · 12 s」。
+  - 診斷頁和啟動進度屬於上游平台程式碼，改法是新增平台 patch `wolkaraforever/patches/0099-zh-hant-hard-coded-text.patch`，最後一個套用。
+  - 不翻譯的：只能用命令列參數觸發的開發者測試，以及程式內部的計數鍵。
+- **新工具 `autobuild/check_hardcoded.py`：** 掃描程式裡會顯示在畫面上的英文，列出對照表還沒翻到的部分。目前 0 筆。
+- **自動編譯改成「先翻譯、再編譯」**（使用者要求，直到上游推出官方中文版為止）：
+  - 套用修改後，`check_localization.py` 或 `check_hardcoded.py` 有任何未翻譯 → **停止，不編譯**，並發通知。
+  - 推送前先在本機用 `apply.sh` 試套平台 patch，套不上也會停止。
+  - 已在乾淨的 v1.0.24 上模擬整個流程，結果和本機分支完全相同。
+- **編譯：** 第一次就成功。IPA 含根憑證、872 個介面字串、244 條對照表，翻譯模組也有編進程式。GitHub release 已刪除。
+- **安裝後驗證：** 13:29:59 全新啟動，畫面是繁體中文。外部 JIT 正常；檢查更新 `state=3 error=none`。
+- **清理舊版 IPA**（使用者要求只留最新版）：
+  - iPad 的 SideStore Documents 刪除 6 個舊 Tolkara IPA，留下 `Tolkara-v1.0.24-zhtw3.ipa` 和 `StikDebug-3.2.2.ipa`。
+  - 電腦的 `ipa/` 刪除 8 個舊版，留下 `WolkaraForever-v1.0.24-zhtw3-unsigned.ipa` 和 `StikDebug-3.2.2.ipa`。
+  - 舊版都可以從 fork 的標籤重新編譯。
+
 ---
 
 ## 2026-12-03

@@ -1,7 +1,7 @@
 From 8cbda258d9ac337553c10244937e6c40d1f012cf Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 17:37:19 +0800
-Subject: [PATCH 2/6] Personal build: accept zhTW in the Battle.net browser
+Subject: [PATCH 2/7] Personal build: accept zhTW in the Battle.net browser
  login handoff
 
 ---

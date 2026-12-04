@@ -1,0 +1,626 @@
+From 5692d2dbf7ce96e25787d0787bbec4944fe15909 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 13:24:22 +0800
+Subject: [PATCH 7/7] Personal build: Traditional Chinese for hard-coded
+ English
+
+TKZhHant translates English written straight into the code through
+zh-Hant.lproj/Phrases.strings: every alert (title, message, actions), the
+startup status label, add-on browse errors, the diagnostics page and its
+reports (platform patch 0099), and startup progress. Logs stay English.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Shell/TKZhHant.h               |  24 ++
+ wolkaraforever/Shell/TKZhHant.m               |  83 ++++++
+ wolkaraforever/Shell/main.m                   |   3 +-
+ .../Shell/zh-Hant.lproj/Phrases.strings       | 265 ++++++++++++++++++
+ wolkaraforever/WoW/AddonManager.m             |   9 +-
+ wolkaraforever/WoW/WoWViewController.m        |   4 +
+ wolkaraforever/overlay.map                    |   3 +
+ .../0099-zh-hant-hard-coded-text.patch        |  95 +++++++
+ 8 files changed, 481 insertions(+), 5 deletions(-)
+ create mode 100644 wolkaraforever/Shell/TKZhHant.h
+ create mode 100644 wolkaraforever/Shell/TKZhHant.m
+ create mode 100644 wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings
+ create mode 100644 wolkaraforever/patches/0099-zh-hant-hard-coded-text.patch
+
+diff --git a/wolkaraforever/Shell/TKZhHant.h b/wolkaraforever/Shell/TKZhHant.h
+new file mode 100644
+index 0000000..dc8d7c1
+--- /dev/null
++++ b/wolkaraforever/Shell/TKZhHant.h
+@@ -0,0 +1,24 @@
++// Personal build: Traditional Chinese for the English that is written straight into the
++// code instead of the string table - diagnostics, startup progress and error messages.
++//
++// zh-Hant.lproj/Phrases.strings maps English to Chinese. A key that starts with "=" only
++// matches a whole string (short words such as "Run"); every other key is replaced wherever
++// it appears, longest first, so a sentence with an English error inside it still reads.
++// Nothing changes unless the app language resolves to zh-Hant. Log files are never passed
++// through here: they stay English.
++
++#import <Foundation/Foundation.h>
++#import <UIKit/UIKit.h>
++
++NS_ASSUME_NONNULL_BEGIN
++
++/// YES when the app's own language is Traditional Chinese.
++BOOL TKZhHantUI(void);
++/// The text in Chinese where the phrase table knows it; otherwise unchanged.
++NSString *TKZhHantText(NSString *_Nullable text);
++
++/// A label that shows its text through TKZhHantText.
++@interface TKZhHantLabel : UILabel
++@end
++
++NS_ASSUME_NONNULL_END
+diff --git a/wolkaraforever/Shell/TKZhHant.m b/wolkaraforever/Shell/TKZhHant.m
+new file mode 100644
+index 0000000..c7925b1
+--- /dev/null
++++ b/wolkaraforever/Shell/TKZhHant.m
+@@ -0,0 +1,83 @@
++// Personal build: see TKZhHant.h.
++
++#import "TKZhHant.h"
++#import "WKLocalization.h"
++#import <objc/runtime.h>
++
++BOOL TKZhHantUI(void) {
++    return [WKLocalization.currentLanguageCode isEqual:@"zh-Hant"];
++}
++
++static NSDictionary<NSString *, NSString *> *TKZhExact;
++static NSArray<NSArray<NSString *> *> *TKZhPhrases;
++
++static void TKZhLoad(void) {
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        NSString *folder = [NSBundle.mainBundle pathForResource:@"zh-Hant" ofType:@"lproj"];
++        NSDictionary *table = folder ? [NSDictionary dictionaryWithContentsOfFile:
++            [folder stringByAppendingPathComponent:@"Phrases.strings"]] : nil;
++        NSMutableDictionary *exact = [NSMutableDictionary new];
++        NSMutableArray *phrases = [NSMutableArray new];
++        for (NSString *key in table) {
++            NSString *value = table[key];
++            if (![key isKindOfClass:NSString.class] || ![value isKindOfClass:NSString.class] || !key.length) continue;
++            if ([key hasPrefix:@"="]) exact[[key substringFromIndex:1]] = value;
++            else { exact[key] = value; [phrases addObject:@[key, value]]; }
++        }
++        [phrases sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) {
++            NSUInteger la = [a[0] length], lb = [b[0] length];
++            return la > lb ? NSOrderedAscending : la < lb ? NSOrderedDescending : NSOrderedSame;
++        }];
++        TKZhExact = exact; TKZhPhrases = phrases;
++    });
++}
++
++NSString *TKZhHantText(NSString *text) {
++    if (![text isKindOfClass:NSString.class] || !text.length || !TKZhHantUI()) return text ?: @"";
++    TKZhLoad();
++    NSString *whole = TKZhExact[text];
++    if (whole) return whole;
++    NSMutableString *result = nil;
++    for (NSArray<NSString *> *pair in TKZhPhrases) {
++        NSString *source = result ?: text;
++        if ([source rangeOfString:pair[0]].location == NSNotFound) continue;
++        if (!result) result = [text mutableCopy];
++        [result replaceOccurrencesOfString:pair[0] withString:pair[1] options:0 range:NSMakeRange(0, result.length)];
++    }
++    return result ?: text;
++}
++
++@implementation TKZhHantLabel
++- (void)setText:(NSString *)text { [super setText:TKZhHantText(text)]; }
++@end
++
++// Every alert the launcher shows goes through these two factories, so an English error
++// inside an alert is translated wherever it was raised.
++@implementation UIAlertController (TKZhHant)
+++ (instancetype)tkzh_alertControllerWithTitle:(NSString *)title message:(NSString *)message
++                               preferredStyle:(UIAlertControllerStyle)style {
++    return [self tkzh_alertControllerWithTitle:title ? TKZhHantText(title) : nil
++                                       message:message ? TKZhHantText(message) : nil preferredStyle:style];
++}
++@end
++@implementation UIAlertAction (TKZhHant)
+++ (instancetype)tkzh_actionWithTitle:(NSString *)title style:(UIAlertActionStyle)style
++                             handler:(void (^)(UIAlertAction *))handler {
++    return [self tkzh_actionWithTitle:title ? TKZhHantText(title) : nil style:style handler:handler];
++}
++@end
++
++// Installed once, from +load, before any alert can be created.
++@interface TKZhHantInstaller : NSObject
++@end
++@implementation TKZhHantInstaller
+++ (void)load {
++    method_exchangeImplementations(
++        class_getClassMethod(UIAlertController.class, @selector(alertControllerWithTitle:message:preferredStyle:)),
++        class_getClassMethod(UIAlertController.class, @selector(tkzh_alertControllerWithTitle:message:preferredStyle:)));
++    method_exchangeImplementations(
++        class_getClassMethod(UIAlertAction.class, @selector(actionWithTitle:style:handler:)),
++        class_getClassMethod(UIAlertAction.class, @selector(tkzh_actionWithTitle:style:handler:)));
++}
++@end
+diff --git a/wolkaraforever/Shell/main.m b/wolkaraforever/Shell/main.m
+index c1092e7..5286272 100644
+--- a/wolkaraforever/Shell/main.m
++++ b/wolkaraforever/Shell/main.m
+@@ -41,6 +41,7 @@
+ #import "ProcessEnd.h"
+ #import "WolkaraForeverTheme.h"
+ #import "WKLocalization.h"
++#import "TKZhHant.h"
+ // Why the developer service refused, in the layer's own vocabulary. The sentence
+ // is localized below; the layer's English text is only the fallback for a key the
+ // tables do not carry yet.
+@@ -797,7 +798,7 @@ static NSString *AKAudioStateDescription(void) {
+ - (UIViewController *)statusController {
+     UIViewController *controller = [UIViewController new];
+     controller.view.backgroundColor = UIColor.systemBackgroundColor;
+-    self.status = [UILabel new];
++    self.status = [TKZhHantLabel new];
+     self.status.numberOfLines = 0;
+     self.status.font = [UIFont monospacedSystemFontOfSize:18 weight:UIFontWeightRegular];
+     self.status.translatesAutoresizingMaskIntoConstraints = NO;
+diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings b/wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings
+new file mode 100644
+index 0000000..1431943
+--- /dev/null
++++ b/wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings
+@@ -0,0 +1,265 @@
++/* Personal build: Traditional Chinese for English written straight into the code.
++ * Read by TKZhHant.m. A key starting with "=" matches only a whole string; every
++ * other key is replaced wherever it appears (longest first). Log files never pass
++ * through this table.
++ */
++
++/* ---- Diagnostics page (platform DiagnosticsViewController) ---- */
++"=Diagnostics" = "診斷";
++"=Logs and reports" = "記錄與報告";
++"Files in Tolkara's Documents folder, newest first." = "Tolkara Documents 資料夾裡的檔案，最新的在前。";
++"=No logs yet" = "還沒有記錄";
++"=A check is still running" = "還有檢查在執行";
++"Wait for it to finish before starting another." = "請等它完成再開始下一個。";
++"This test runs host code or loads compatibility libraries, and the system may close Tolkara. Afterwards, close and reopen Tolkara before starting an app." = "這個測試會執行主機程式碼或載入相容性程式庫，系統可能會關閉 Tolkara。測試後請先關閉並重新開啟 Tolkara，再啟動 App。";
++"=Cancel" = "取消";
++"=Run" = "執行";
++"=OK" = "好";
++"=Running…" = "執行中…";
++"… (showing the last 1 MiB; share the file for all of it)" = "…（只顯示最後 1 MiB；要看全部請分享檔案）";
++
++/* ---- Host diagnostics report (platform HostDiagnostics.c) ---- */
++"=Process" = "程序";
++"Process\n" = "程序\n";
++"debugger attached now" = "目前附加除錯器";
++"may run unsigned code" = "可執行未簽署程式碼";
++"yes, CS_DEBUGGED" = "是，CS_DEBUGGED";
++"\nMemory\n" = "\n記憶體\n";
++"physical               " = "實體記憶體             ";
++"this process now       " = "本程序目前使用         ";
++"left before we are killed unknown here" = "被系統終止前剩餘量  此處無法得知";
++"left before we are killed" = "被系統終止前剩餘量";
++"page size              " = "分頁大小               ";
++"largest guest arena    " = "最大 guest arena       ";
++"first JIT reservation  " = "第一次 JIT 保留        ";
++"\nExecutable memory (our own two-instruction sample)\n" = "\n可執行記憶體（我們自己的兩指令範例）\n";
++"  not probed\n" = "  未探測\n";
++"write then execute" = "先寫入再執行";
++"read/write/execute" = "讀／寫／執行";
++"shared RW/RX views" = "共用 RW/RX 檢視";
++"(execute again " = "（再次執行 ";
++", alloc errno " = "，配置 errno ";
++", protect errno " = "，保護 errno ";
++"This process can run guest code now." = "本程序現在可以執行 guest 程式碼。";
++"This process may run unsigned code, but no debugger prepared the arena.\nIt needs one that answers the publication rendezvous." = "本程序可執行未簽署程式碼，但沒有除錯器準備 arena。\n需要一個會回應發布會合（publication rendezvous）的除錯器。";
++"This process has not been prepared by a debugger, so guest code cannot run." = "本程序沒有經過除錯器準備，所以無法執行 guest 程式碼。";
++" bytes\n" = " 位元組\n";
++
++/* ---- Other diagnostic reports (platform Diagnostics.m and probes) ---- */
++"Memory emulation check failed:" = "記憶體模擬檢查失敗：";
++"Standalone runtime development" = "獨立執行環境開發";
++"The signed app contains no game executable. Standalone game execution is not integrated yet." = "已簽署的 App 不含遊戲執行檔。獨立執行遊戲尚未整合。";
++"No app selected." = "沒有選擇 App。";
++"Original guest load failed:" = "原始 guest 載入失敗：";
++"Separate application module verified" = "已驗證獨立的應用程式模組";
++"Original executable loaded unchanged" = "原始執行檔已原封不動載入";
++"Guest memory:" = "Guest 記憶體：";
++"Initializers:" = "初始化程式：";
++"First initializer:" = "第一個初始化程式：";
++"Memory emulation checks passed." = "記憶體模擬檢查通過。";
++"Standalone execution is not integrated yet." = "獨立執行尚未整合。";
++"CPU interpreter probe passed" = "CPU 直譯器探測通過";
++"CPU interpreter probe failed" = "CPU 直譯器探測失敗";
++"Software address-space fixture passed" = "軟體位址空間測試通過";
++"Software address-space fixture failed" = "軟體位址空間測試失敗";
++"Log unavailable." = "沒有記錄。";
++"Cannot open signed-code probe log." = "無法開啟已簽署程式碼探測記錄。";
++"Signed code-cache mapping passed.\nNo debugger or game code used." = "已簽署程式碼快取對應通過。\n沒有使用除錯器或遊戲程式碼。";
++"Signed code-cache mapping unavailable. See probe log." = "無法使用已簽署程式碼快取對應。請看探測記錄。";
++"Cannot open shader probe log." = "無法開啟著色器探測記錄。";
++"Shader pause and recovery passed.\nNo game code was executed." = "著色器暫停與恢復通過。\n沒有執行任何遊戲程式碼。";
++"Shader pause test incomplete. See probe log." = "著色器暫停測試未完成。請看探測記錄。";
++"Cannot open execution probe log." = "無法開啟執行探測記錄。";
++"Host-generated arm64 execution test" = "主機產生的 arm64 執行測試";
++"Rewrite and execute:" = "改寫後執行：";
++"Mode:" = "模式：";
++"Execute:" = "執行：";
++"Allocation errno:" = "配置 errno：";
++"Protection errno:" = "保護 errno：";
++"This tests host code only. No imported app code has been executed." = "這只測試主機程式碼，沒有執行任何匯入的 App 程式碼。";
++"Shared RW / RX views" = "共用 RW / RX 檢視";
++"DENIED / FAILED" = "拒絕／失敗";
++"No Metal device." = "沒有 Metal 裝置。";
++"Captured shader libraries:" = "擷取的著色器庫：";
++"Mac translations in" = "Mac 轉譯（位於";
++"with the same function names" = "個函式名稱相同";
++"libraries without one" = "個著色器庫沒有轉譯";
++"Inputs unchanged:" = "輸入未變更：";
++"Input unchanged:" = "輸入未變更：";
++"Time:" = "時間：";
++"RESULT: NOTHING TO CHECK: no captured libraries. They appear when a game needs a Mac translation." = "結果：沒有可檢查的項目：沒有擷取的著色器庫。遊戲需要 Mac 轉譯時才會出現。";
++"RESULT: INCOMPLETE:" = "結果：未完成：";
++"libraries did not load on this device" = "個著色器庫無法在這台裝置上載入";
++"problems below" = "個問題如下";
++"RESULT: PASS: all" = "結果：通過：全部";
++"captured libraries load, their functions are created and their compute pipelines build on this device" = "個擷取的著色器庫都能在這台裝置上載入、建立函式並建立計算管線";
++"On-device source:" = "裝置上的原始碼：";
++"missing/invalid fixture" = "測試檔遺失或無效";
++"derived container" = "衍生容器";
++"PASS: compiled pipeline and all 64 output values match" = "通過：管線已編譯，64 個輸出值全部相符";
++"PASS: texture slot 33 pipeline and all RGBA pixel values match" = "通過：材質槽 33 管線和所有 RGBA 像素值相符";
++"GPU output mismatch" = "GPU 輸出不符";
++"GPU resources unavailable" = "無法取得 GPU 資源";
++"GPU command failed:" = "GPU 指令失敗：";
++"render pixel mismatch" = "繪製像素不符";
++"library rejected:" = "著色器庫被拒絕：";
++"library accepted" = "著色器庫已接受";
++"pipeline rejected:" = "管線被拒絕：";
++"render pipeline rejected:" = "繪製管線被拒絕：";
++"render function unavailable" = "沒有繪製函式";
++"render textures unavailable" = "沒有繪製材質";
++"render encoder unavailable" = "沒有繪製編碼器";
++"render command failed:" = "繪製指令失敗：";
++"add_one function missing" = "缺少 add_one 函式";
++": container not rewrapped, header " = "：容器未重新包裝，標頭 ";
++" not created" = " 未建立";
++": function " = "：函式 ";
++": compute pipeline " = "：計算管線 ";
++" files; loaded " = " 個檔案；已載入 ";
++", rejected " = "，拒絕 ";
++", not rewrapped " = "，未重新包裝 ";
++"; functions: vertex " = "；函式：vertex ";
++", failed " = "，失敗 ";
++"; compute pipelines built " = "；計算管線已建立 ";
++"Virtual-memory reservations (experimental probe; no app code)" = "虛擬記憶體保留（實驗性探測；不執行 App 程式碼）";
++
++/* ---- Startup progress (platform StartupActivityText.m, NativeGuest.m steps) ---- */
++"Now:" = "目前：";
++"Last file written:" = "最後寫入的檔案：";
++" ago" = " 前";
++"loading the app's executable" = "載入 App 執行檔";
++"linking the app with system libraries" = "連結 App 與系統程式庫";
++"starting the libraries the app carries" = "啟動 App 附帶的程式庫";
++"running the app's startup code" = "執行 App 的啟動程式碼";
++"checking the unpacked code against the page container" = "用頁面容器核對解開的程式碼";
++"the app is running its own startup" = "App 正在執行自己的啟動程序";
++"Preparing original guest executable…" = "正在準備原始 guest 執行檔…";
++"Connecting to the developer service…" = "正在連線到開發者服務…";
++"Unknown guest runtime configuration." = "未知的 guest 執行環境設定。";
++"Import an app into the library to begin." = "請先把 App 匯入資料庫。";
++
++/* ---- Dictation (Voice/Dictation.m) ---- */
++"This iPad has no recogniser for that language." = "這台 iPad 沒有該語言的語音辨識。";
++"Speech recognition is not available right now." = "目前無法使用語音辨識。";
++"This iPad cannot recognise speech on device." = "這台 iPad 無法在裝置上辨識語音。";
++
++/* ---- Add-on manager errors (WoW/AddonCredentialStore.m, AddonStore.m) ---- */
++"The stored CurseForge key is unreadable." = "儲存的 CurseForge 金鑰無法讀取。";
++"Enter a valid CurseForge Core API key." = "請輸入有效的 CurseForge Core API 金鑰。";
++"This is a CurseForge upload personal-access token, not a Core API key. Paste the $2a$... key from the developer console." = "這是 CurseForge 上傳用的個人存取權杖，不是 Core API 金鑰。請貼上開發者主控台裡以 $2a$... 開頭的金鑰。";
++"This add-on list was written by a newer WolkaraForever and is read-only here." = "這份插件清單是較新版的 WolkaraForever 寫入的，在這裡只能讀取。";
++"The stored add-on manifest could not be migrated." = "無法轉換儲存的插件清單。";
++"The ZIP contains no add-on folder with a .toc manifest." = "這個 ZIP 裡沒有含 .toc 檔的插件資料夾。";
++"ZIP support is unavailable in this build." = "這個版本不支援 ZIP。";
++"That add-on's acquisition route is not one this app records." = "這個插件的取得方式不是這個 App 會記錄的。";
++"The selected ZIP is missing or exceeds the 128 MiB limit." = "選擇的 ZIP 不存在，或超過 128 MiB 上限。";
++"WolkaraForever only updates a folder it installed, or one you have linked to its project." = "WolkaraForever 只會更新自己安裝的資料夾，或你已連結專案的資料夾。";
++"This package is pinned. Unpin it before updating." = "這個套件已鎖定版本。請先解除鎖定再更新。";
++"The downloaded archive is missing or exceeds the 128 MiB limit." = "下載的壓縮檔不存在，或超過 128 MiB 上限。";
++"The package ownership record is missing." = "找不到這個套件的安裝紀錄。";
++"The package's folders are not where the record says they are." = "套件資料夾不在紀錄所寫的位置。";
++"WolkaraForever only changes folders it installed." = "WolkaraForever 只會變更自己安裝的資料夾。";
++"A disabled copy already exists." = "已經有一份停用的副本。";
++"An existing folder blocks restore." = "已有同名資料夾，無法還原。";
++"This add-on does not name one safe top-level folder." = "這個插件沒有指定單一、安全的頂層資料夾。";
++"The selected add-on folder no longer has a readable .toc manifest." = "選擇的插件資料夾已沒有可讀取的 .toc 檔。";
++"The package is no longer managed, and its folders could not be set aside. They are still in the add-on directory; remove them by hand." = "這個套件已不再受管理，而且它的資料夾無法移開。它們還在插件資料夾裡，請手動移除。";
++"There is no artwork URL to keep." = "沒有可保留的圖片網址。";
++"That add-on has no linked project to keep artwork for." = "這個插件沒有連結專案，無法保留圖片。";
++"That is not a CurseForge project this app can update from." = "這不是這個 App 能用來更新的 CurseForge 專案。";
++"That add-on has no linked project." = "這個插件沒有連結專案。";
++"A group needs a name of at most 120 characters." = "群組需要名稱，最多 120 個字元。";
++"A group with that name already exists." = "已經有同名的群組。";
++"A group holds packages, and this one names none." = "群組要包含套件，這個群組沒有任何套件。";
++"That group no longer exists." = "這個群組已不存在。";
++"Only managed packages can be pinned." = "只有受管理的套件才能鎖定版本。";
++
++/* ---- Game update errors (WoW/CASC.m, Manifest.m, Updater.m, UpdateLock.m, Client.m) ---- */
++"Invalid encoded object." = "編碼物件無效。";
++"Invalid encoded header length." = "編碼標頭長度無效。";
++"Encoded object checksum mismatch." = "編碼物件校驗碼不符。";
++"Invalid encoded chunk table." = "編碼區塊表無效。";
++"Encoded chunk is truncated." = "編碼區塊不完整。";
++"Encoded chunk checksum mismatch." = "編碼區塊校驗碼不符。";
++"Encoded length mismatch." = "編碼長度不符。";
++"Unsupported download manifest." = "不支援的下載清單。";
++"Truncated download header." = "下載標頭不完整。";
++"Download manifest bounds exceeded." = "下載清單超出範圍。";
++"Missing download tag." = "缺少下載標籤。";
++"Invalid download tag name." = "下載標籤名稱無效。";
++"Truncated download tag." = "下載標籤不完整。";
++"Unexpected download suffix." = "下載清單結尾異常。";
++"Download object exceeds the supported 256 MiB limit." = "下載物件超過 256 MiB 上限。";
++"No standard macOS content matches this edition and language." = "沒有符合這個版本和語言的標準 macOS 內容。";
++"Invalid archive index size." = "封存索引大小無效。";
++"Unsupported archive index." = "不支援的封存索引。";
++"Archive footer checksum mismatch." = "封存結尾校驗碼不符。";
++"Truncated archive pages." = "封存頁面不完整。";
++"Invalid archive entry range." = "封存項目範圍無效。";
++"Verification record exceeds its storage limit." = "驗證紀錄超過儲存上限。";
++"Unsupported or damaged local CASC index." = "本機 CASC 索引不支援或已損毀。";
++"Truncated local CASC index." = "本機 CASC 索引不完整。";
++"Unsorted or conflicting local CASC index." = "本機 CASC 索引未排序或互相衝突。";
++"Local CASC index checksum mismatch." = "本機 CASC 索引校驗碼不符。";
++"CASC data changed during the update. Reopen to retry." = "更新期間 CASC 資料被變更。請重新開啟再試一次。";
++"Cannot sync CASC segment." = "無法同步 CASC 區段。";
++"CASC storage has no free segment numbers." = "CASC 儲存空間沒有可用的區段編號。";
++"Cannot create CASC segment." = "無法建立 CASC 區段。";
++"Cannot inspect CASC data before appending." = "附加前無法檢查 CASC 資料。";
++"CASC writer changed while verifying. Reopen to retry." = "驗證期間 CASC 寫入器被變更。請重新開啟再試一次。";
++"CASC writer size changed. Reopen to retry." = "CASC 寫入器大小改變。請重新開啟再試一次。";
++"Cannot write CASC data; check free space." = "無法寫入 CASC 資料；請檢查剩餘空間。";
++"Cannot inspect CASC data." = "無法檢查 CASC 資料。";
++"Too many verified CASC objects." = "已驗證的 CASC 物件太多。";
++"CASC index generation exhausted." = "CASC 索引世代已用完。";
++"The download is too slow." = "下載速度太慢。";
++"Metadata exceeds its size limit." = "中繼資料超過大小上限。";
++"Invalid metadata text." = "中繼資料文字無效。";
++"No version information is published for this channel." = "這個頻道沒有發布版本資訊。";
++"Invalid metadata columns." = "中繼資料欄位無效。";
++"Metadata has too many rows or columns." = "中繼資料的列或欄太多。";
++"Incomplete metadata row." = "中繼資料列不完整。";
++"Invalid build configuration." = "版本設定無效。";
++"Duplicate build configuration field." = "版本設定欄位重複。";
++"Empty BLTE chunk." = "BLTE 區塊是空的。";
++"Incorrect uncompressed chunk size." = "解壓縮後的區塊大小不正確。";
++"Cannot initialize decompression." = "無法初始化解壓縮。";
++"Truncated, oversized or invalid compressed chunk." = "壓縮區塊不完整、過大或無效。";
++"Invalid BLTE size or content hash." = "BLTE 大小或內容雜湊無效。";
++"Invalid BLTE signature." = "BLTE 簽章無效。";
++"Truncated BLTE header." = "BLTE 標頭不完整。";
++"Encoded content hash mismatch." = "編碼內容雜湊不符。";
++"Unsupported or malformed BLTE chunk table." = "BLTE 區塊表不支援或格式錯誤。";
++"BLTE chunk exceeds its bounds." = "BLTE 區塊超出範圍。";
++"BLTE chunk checksum mismatch." = "BLTE 區塊校驗碼不符。";
++"BLTE length mismatch." = "BLTE 長度不符。";
++"Decoded content hash mismatch." = "解碼內容雜湊不符。";
++"Unsupported install manifest." = "不支援的安裝清單。";
++"Install manifest exceeds its limits." = "安裝清單超過上限。";
++"Truncated install tag." = "安裝標籤不完整。";
++"Unsafe path or truncated install entry." = "路徑不安全或安裝項目不完整。";
++"Unexpected install manifest suffix." = "安裝清單結尾異常。";
++"Unsupported encoding manifest." = "不支援的編碼清單。";
++"Truncated encoding page table." = "編碼分頁表不完整。";
++"Truncated encoding pages." = "編碼分頁不完整。";
++"Encoding entry crosses its page boundary." = "編碼項目跨越分頁邊界。";
++"File is absent from the encoding manifest." = "編碼清單裡沒有這個檔案。";
++"Update directory must not be a symlink." = "更新資料夾不能是符號連結。";
++"Another game or add-on update is finishing. Try again shortly." = "另一個遊戲或插件更新正在收尾。請稍後再試。";
++"Unsafe installation path." = "安裝路徑不安全。";
++"Installation path escapes its staging directory." = "安裝路徑超出暫存資料夾。";
++"Unsupported or oversized installation metadata." = "安裝中繼資料不支援或過大。";
++"Update paused. Reopen the app to resume." = "更新已暫停。重新開啟 App 即可繼續。";
++"The update storage requirement is too large." = "更新需要的儲存空間太大。";
++"Unsupported installation metadata columns." = "不支援的安裝中繼資料欄位。";
++"Ambiguous installed product rows." = "已安裝產品的資料列不明確。";
++"Invalid install metadata." = "安裝中繼資料無效。";
++"Invalid installation metadata value." = "安裝中繼資料的值無效。";
++"Invalid installation metadata path." = "安裝中繼資料路徑無效。";
++"Invalid update target." = "更新目標無效。";
++
++/* ---- Common system errors that reach the same alerts ---- */
++"The Internet connection appears to be offline." = "網際網路連線似乎已中斷。";
++"The request timed out." = "要求逾時。";
++"A server with the specified hostname could not be found." = "找不到指定主機名稱的伺服器。";
++"The network connection was lost." = "網路連線已中斷。";
+diff --git a/wolkaraforever/WoW/AddonManager.m b/wolkaraforever/WoW/AddonManager.m
+index 9ab2cb7..c823d4e 100644
+--- a/wolkaraforever/WoW/AddonManager.m
++++ b/wolkaraforever/WoW/AddonManager.m
+@@ -6,6 +6,7 @@
+ #import "AddonHubLog.h"
+ #import "AddonBrowser.h"
+ #import "../App/WKLocalization.h"
++#import "../App/TKZhHant.h"
+ #import "../App/WolkaraForeverTheme.h"
+ #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+ 
+@@ -1415,7 +1416,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
+                 return;
+             }
+             self.loadingMore=NO;
+-            if (error) { self.browseStatus=error.localizedDescription; TKAddonHubActionFinish(action, TKAddonHubOutcomeFailed, TKAddonHubFailureClassForError(error), nil); }
++            if (error) { self.browseStatus=TKZhHantText(error.localizedDescription); TKAddonHubActionFinish(action, TKAddonHubOutcomeFailed, TKAddonHubFailureClassForError(error), nil); }
+             else if ([value isKindOfClass:NSDictionary.class]) {
+                 NSNumber *returned=[value[@"id"] isKindOfClass:NSNumber.class]?value[@"id"]:nil;
+                 if ([returned isEqual:projectID]) {
+@@ -1459,7 +1460,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
+             }
+             self.loadingMore=NO;
+             if (error) {
+-                self.browseStatus=error.localizedDescription;
++                self.browseStatus=TKZhHantText(error.localizedDescription);
+                 TKAddonHubActionFinish(action, TKAddonHubOutcomeFailed, TKAddonHubFailureClassForError(error), nil);
+             }
+             else {
+@@ -1517,7 +1518,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
+     TKCurseForgeClient *client=[[TKCurseForgeClient alloc] initWithAPIKey:key];
+     [client categoriesForGameID:1 completion:^(id value,NSError *error){
+         dispatch_async(dispatch_get_main_queue(),^{
+-            if (error) { self.browseStatus=error.localizedDescription; [self.tableView reloadData]; return; }
++            if (error) { self.browseStatus=TKZhHantText(error.localizedDescription); [self.tableView reloadData]; return; }
+             NSArray *all=[value isKindOfClass:NSArray.class]?value:@[];
+             NSNumber *addOnClass=nil;
+             for (NSDictionary *entry in all) if ([entry isKindOfClass:NSDictionary.class] && [entry[@"isClass"] boolValue] && [entry[@"name"] isKindOfClass:NSString.class] && [entry[@"name"] rangeOfString:@"addon" options:NSCaseInsensitiveSearch].location!=NSNotFound && [entry[@"id"] isKindOfClass:NSNumber.class]) { addOnClass=entry[@"id"]; break; }
+@@ -1594,7 +1595,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
+ }
+ - (void)providerFailed:(NSError *)error {
+     dispatch_async(dispatch_get_main_queue(),^{
+-        self.browseStatus=error.localizedDescription;
++        self.browseStatus=TKZhHantText(error.localizedDescription);
+         [self.tableView reloadData];
+         [self showProviderError:error];
+     });
+diff --git a/wolkaraforever/WoW/WoWViewController.m b/wolkaraforever/WoW/WoWViewController.m
+index 0fdb46f..8534e18 100644
+--- a/wolkaraforever/WoW/WoWViewController.m
++++ b/wolkaraforever/WoW/WoWViewController.m
+@@ -18,6 +18,8 @@
+ #import "AddonDiagnosticsViewController.h"
+ #import "Updater.h"
+ #import "../App/LaunchProgressView.h"
++#import "../App/TKZhHant.h"
++#import <objc/runtime.h>
+ #import "../Controller/ControllerInspector.h"
+ #import "../Input/InputRouter.h"
+ // The interface-mode rule, from its one definition: the overlay puts this same source in this
+@@ -534,6 +536,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+     stateRow.alignment=UIStackViewAlignmentCenter;
+     [_activity setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+     _detailLabel=Label(17,UIFontWeightRegular,Muted()); _detailLabel.accessibilityIdentifier=@"wow.detail";
++    // Personal build: the startup page writes English status lines into this label.
++    object_setClass(_detailLabel, TKZhHantLabel.class);
+     _versionLabel=Label(17,UIFontWeightRegular,Muted()); _versionLabel.accessibilityIdentifier=@"wow.version";
+     _progressBar=[[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+     _progressBar.progressTintColor=Gold(); _progressBar.accessibilityIdentifier=@"wow.progress";
+diff --git a/wolkaraforever/overlay.map b/wolkaraforever/overlay.map
+index 2c6b2ea..2d8404b 100644
+--- a/wolkaraforever/overlay.map
++++ b/wolkaraforever/overlay.map
+@@ -47,6 +47,9 @@ wolkaraforever/Shell/de.lproj/Localizable.strings launcher/App/de.lproj/Localiza
+ wolkaraforever/Shell/en.lproj/Localizable.strings launcher/App/en.lproj/Localizable.strings add
+ wolkaraforever/Shell/fr.lproj/Localizable.strings launcher/App/fr.lproj/Localizable.strings add
+ wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings launcher/App/zh-Hant.lproj/Localizable.strings add
++wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings launcher/App/zh-Hant.lproj/Phrases.strings add
++wolkaraforever/Shell/TKZhHant.h launcher/App/TKZhHant.h add
++wolkaraforever/Shell/TKZhHant.m launcher/App/TKZhHant.m add
+ wolkaraforever/Shell/main.m launcher/App/main.m replace
+ wolkaraforever/Shell/tests/test_background_pacing.m tests/test_background_pacing.m add
+ wolkaraforever/Shell/tests/test_execution_mode.m tests/test_execution_mode.m replace
+diff --git a/wolkaraforever/patches/0099-zh-hant-hard-coded-text.patch b/wolkaraforever/patches/0099-zh-hant-hard-coded-text.patch
+new file mode 100644
+index 0000000..1970b03
+--- /dev/null
++++ b/wolkaraforever/patches/0099-zh-hant-hard-coded-text.patch
+@@ -0,0 +1,95 @@
++diff --git a/launcher/App/DiagnosticsViewController.m b/launcher/App/DiagnosticsViewController.m
++index ec63ca2..5c1be75 100644
++--- a/launcher/App/DiagnosticsViewController.m
+++++ b/launcher/App/DiagnosticsViewController.m
++@@ -1,5 +1,6 @@
++ #import "DiagnosticsViewController.h"
++ #import "Diagnostics.h"
+++#import "TKZhHant.h"
++ 
++ @interface TKDiagnostic ()
++ - (void)runWithReport:(TKDiagnosticReport)report;
++@@ -56,7 +57,7 @@
++         [handle closeFile];
++         NSString *text=[[NSString alloc] initWithData:data?:NSData.data encoding:NSUTF8StringEncoding]?:
++             [[NSString alloc] initWithData:data?:NSData.data encoding:NSISOLatin1StringEncoding];
++-        _text=size>limit ? [@"… (showing the last 1 MiB; share the file for all of it)\n" stringByAppendingString:text?:@""] : text?:@"";
+++        _text=size>limit ? [TKZhHantText(@"… (showing the last 1 MiB; share the file for all of it)\n") stringByAppendingString:text?:@""] : text?:@"";
++     }
++     _textView.text=_text;
++ }
++@@ -81,7 +82,7 @@
++ - (instancetype)initWithSections:(NSArray<TKDiagnosticSection *> *)sections {
++     if (!(self=[super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
++     _sections=sections.copy; _logs=@[];
++-    self.title=@"Diagnostics";
+++    self.title=TKZhHantText(@"Diagnostics");
++     return self;
++ }
++ - (void)viewDidLoad {
++@@ -116,11 +117,11 @@
++ }
++ - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
++     (void)tableView;
++-    return [self isLogSection:section] ? @"Logs and reports" : _sections[(NSUInteger)section].title;
+++    return [self isLogSection:section] ? TKZhHantText(@"Logs and reports") : _sections[(NSUInteger)section].title;
++ }
++ - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
++     (void)tableView;
++-    return [self isLogSection:section] ? @"Files in Tolkara's Documents folder, newest first." : _sections[(NSUInteger)section].footer;
+++    return [self isLogSection:section] ? TKZhHantText(@"Files in Tolkara's Documents folder, newest first.") : _sections[(NSUInteger)section].footer;
++ }
++ - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
++     UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:@"cell" forIndexPath:indexPath];
++@@ -130,7 +131,7 @@
++     cell.selectionStyle=UITableViewCellSelectionStyleDefault;
++     if ([self isLogSection:indexPath.section]) {
++         if (!_logs.count) {
++-            content.text=@"No logs yet";
+++            content.text=TKZhHantText(@"No logs yet");
++             content.textProperties.color=UIColor.secondaryLabelColor;
++             cell.accessoryType=UITableViewCellAccessoryNone;
++             cell.selectionStyle=UITableViewCellSelectionStyleNone;
++@@ -183,12 +184,12 @@
++ - (void)startDiagnostic:(TKDiagnostic *)diagnostic {
++     _running=YES;
++     TKReportViewController *report=[[TKReportViewController alloc] initWithTitle:diagnostic.title file:nil];
++-    report.text=@"Running…";
+++    report.text=TKZhHantText(@"Running…");
++     [self.navigationController pushViewController:report animated:YES];
++     __weak TKDiagnosticsViewController *weakSelf=self;
++     [diagnostic runWithReport:^(NSString *text, BOOL finished) {
++         dispatch_block_t update=^{
++-            report.text=text;
+++            report.text=TKZhHantText(text);
++             if (!finished) return;
++             TKDiagnosticsViewController *strongSelf=weakSelf;
++             if (strongSelf) { strongSelf->_running=NO; [strongSelf reloadLogs]; }
++diff --git a/launcher/App/StartupActivityText.m b/launcher/App/StartupActivityText.m
++index 5839df9..ced4fd1 100644
++--- a/launcher/App/StartupActivityText.m
+++++ b/launcher/App/StartupActivityText.m
++@@ -1,4 +1,5 @@
++ #import "StartupActivityText.h"
+++#import "TKZhHant.h"
++ 
++ static NSString *Elapsed(NSTimeInterval seconds) {
++     unsigned whole = (unsigned)MAX(0, seconds);
++@@ -22,7 +23,9 @@ static NSString *Shortened(NSString *path) {
++ 
++ NSString *TKStartupStepText(const char *step, unsigned long long done, unsigned long long total) {
++     if (!step) return nil;
++-    if (!total) return @(step);
+++    if (!total) return TKZhHantText(@(step));
+++    if (TKZhHantUI())
+++        return [NSString localizedStringWithFormat:@"%@（%llu／%llu）", TKZhHantText(@(step)), done, total];
++     return [NSString localizedStringWithFormat:@"%s (%llu of %llu)", step, done, total];
++ }
++ 
++@@ -31,5 +34,5 @@ NSString *TKStartupActivityText(NSString *step, NSTimeInterval seconds, NSString
++     if (step) [lines addObject:[NSString stringWithFormat:@"Now: %@ · %@", step, Elapsed(seconds)]];
++     if (file) [lines addObject:[NSString stringWithFormat:@"Last file written: %@ · %@ · %@ ago", Shortened(file),
++         FileSize(bytes), Elapsed(age)]];
++-    return [lines componentsJoinedByString:@"\n"];
+++    return TKZhHantText([lines componentsJoinedByString:@"\n"]);
++ }
+-- 
+2.43.0
+

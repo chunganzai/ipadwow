@@ -12,13 +12,14 @@ set -uo pipefail
 UPSTREAM=jklock/wolkaraforever
 FORK_OWNER=$(gh api user --jq .login 2>/dev/null)
 FORK=${FORK_OWNER:-unknown}/wolkaraforever
-# Our patches, as files in patches/ (exported from v1.0.24 + our six commits):
+# Our patches, as files in patches/ (exported from v1.0.24 + our seven commits):
 #   0001 offer Traditional Chinese (zhTW) as a download language (next to upstream zhCN)
 #   0002 accept zhTW in the Battle.net browser login handoff
 #   0003 Region Taiwan signs in through the KR Battle.net login
 #   0004 download updates from the fastest Blizzard CDN host
 #   0005 log CDN probes to Documents/tolkara-cdn.log; switch host when a download stalls
 #   0006 Traditional Chinese (zh-Hant) app language: all launcher strings, 繁體中文 in App language
+#   0007 Traditional Chinese for hard-coded English (TKZhHant + Phrases.strings + platform patch 0099)
 PATCH_DIR=$(cd "$(dirname "$0")" && pwd)/patches
 # The gh token has no `workflow` scope, so nothing pushed may change .github/workflows.
 # The build is pushed as one squashed commit on top of WF_BASE (a tag already on the fork),
@@ -76,8 +77,17 @@ grep -q 'TKFastestCDN(cdnInfo' wolkaraforever/WoW/Client.m || fail "套用後沒
 grep -q 'TKCDNFailover(target' wolkaraforever/WoW/Client.m || fail "套用後沒有卡住換伺服器修改"
 grep -q '_region=@"kr"' wolkaraforever/WoW/BattleNetBrowser.m || fail "套用後沒有 KR 登入修改"
 [ -f wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings ] || fail "套用後沒有繁體中文介面"
-# New upstream strings without a Chinese translation fall back to English at run time; the checker names them.
-python3 -I wolkaraforever/tools/check_localization.py >>"$LOG" 2>&1 || notify "注意：$TAG 有新的介面字串還沒翻成中文（會顯示英文），詳見 log"
+# Standing rule (until upstream ships official Chinese): translate first, build second.
+# Untranslated strings-table keys or hard-coded English stop the build here.
+python3 -I wolkaraforever/tools/check_localization.py >>"$LOG" 2>&1 \
+    || fail "$TAG 有介面字串表的新字串還沒翻成中文，先翻譯再編譯"
+python3 -I "$(dirname "$PATCH_DIR")/check_hardcoded.py" . >>"$LOG" 2>&1 \
+    || fail "$TAG 有寫死在程式裡的新英文還沒翻成中文（Phrases.strings），先翻譯再編譯"
+# The layer's platform patches (including 0099, the zh-Hant hard-coded text) must apply.
+apply_tree=$(mktemp -d)
+git archive HEAD:platform | tar -x -C "$apply_tree"
+bash wolkaraforever/tools/apply.sh "$apply_tree" >>"$LOG" 2>&1 || { rm -rf "$apply_tree"; fail "$TAG 的平台 patch 套不上（可能是 0099 中文 patch），需要手動處理"; }
+rm -rf "$apply_tree"
 # Any new locale whitelist upstream added that still lacks zhTW: warn, do not guess.
 missing=$(git grep -n '@"enUS",[ ]*@"frFR"' -- 'wolkaraforever/*.m' ':!*tests*' | grep -v zhTW || true)
 [ -n "$missing" ] && log "WARNING locale lists without zhTW:"$'\n'"$missing"
