@@ -8,7 +8,7 @@
 
 ## 2026-12-09
 
-### 個人版 v1.0.25-zhtw6：中文送得進遊戲、送出的 Enter 不再重開輸入卡（已編譯，待安裝測試）
+### 個人版 v1.0.25-zhtw6：中文送得進遊戲、送出的 Enter 不再重開輸入卡（已安裝，使用者確認正常）
 
 - **使用者補充：** 打完中文按 Enter 送出，中文沒有出現在遊戲裡；英文可以。
 - **原因：** `AKEnumerateTextKeys` 會把沒有對應按鍵的字元（中文）標成按鍵代碼 0xFF，遊戲看起來會丟掉這種事件。最早回報的問題裡，鍵盤直接打的「ㄅㄆㄇ」能進遊戲，那些符號是用真實按鍵代碼送的，可以佐證。
@@ -19,6 +19,7 @@
 - 第 13 個修改：`autobuild/patches/0013-…`。
 - **編譯：** 2026-12-09 01:54 送出，GitHub 的 macOS 26 編譯機排了約 6 小時（每次排 15 分鐘沒排到就被取消，自動重試）。中途試過 macOS 15，但它的 Xcode 26.3 沒有 `UISceneWindowingControlStyle`，編不過，所以一定要用 macOS 26。08:11 編好。
 - **IPA：** 電腦 `ipa/WolkaraForever-v1.0.25-zhtw6-unsigned.ipa`，SideStore 的 `Tolkara-v1.0.25-zhtw6.ipa`。已確認 Info.plist 有 `UIApplicationSupportsIndirectInputEvents`，akAppKit.dylib 有 key 50、Enter 吃掉、不送 Esc 的 log 字串。zhtw4 已從電腦和 SideStore 刪除。
+- **實測（2026-12-09 11:12）：** Enter 開卡、注音選字、Enter 送出，中文出現在遊戲聊天裡（log：2 個字走按鍵 50），送出後沒有跳出系統選單，也沒有重開輸入卡。Esc 取消正常，滾輪正常。
 
 ### 個人版 v1.0.25-zhtw5：外接鍵盤送出後不再跳出系統選單（已取消，內容併入 zhtw6）
 
