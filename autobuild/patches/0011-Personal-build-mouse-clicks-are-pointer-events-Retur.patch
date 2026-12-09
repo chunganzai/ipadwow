@@ -1,0 +1,99 @@
+From 3a167446ce54cc0404484f1007787eb551df4f9b Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:26:05 +0800
+Subject: [PATCH 11/13] Personal build: mouse clicks are pointer events; Return
+ setting starts on again; Shift switch in every draft; wheel direction
+
+- UIApplicationSupportsIndirectInputEvents: without it iPadOS reports a mouse's
+  left click as a finger, so the touch camera held the press until release (a
+  delay). As an indirect pointer it takes the immediate click path a right click
+  already took.
+- The hardware-Return setting moves to a new key: the old one held an accidental
+  'off' from a zhtw test (log: setting=0).
+- A lone Shift switches English in every draft of a Chinese-speaking app, not
+  only one opened by Return.
+- The wheel's x-axis stream is posted with its own sign (zhtw3 zoomed backwards).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Shell/Info.plist                        |  2 ++
+ wolkaraforever/Touch/TouchControls.m                   | 10 +++++++---
+ .../patches/0100-hardware-return-opens-composer.patch  |  8 +++++---
+ 3 files changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/wolkaraforever/Shell/Info.plist b/wolkaraforever/Shell/Info.plist
+index 0e3ea4a..060ecab 100644
+--- a/wolkaraforever/Shell/Info.plist
++++ b/wolkaraforever/Shell/Info.plist
+@@ -20,6 +20,8 @@
+ 	<string>WolkaraForever uses the microphone to turn what you say into text in the game's chat, and for in-game voice chat. Speech recognition runs on this iPad.</string>
+ 	<key>NSSpeechRecognitionUsageDescription</key>
+ 	<string>Turn what you say into text in the game. Recognition runs on this iPad.</string>
++	<key>UIApplicationSupportsIndirectInputEvents</key>
++	<true/>
+ 	<key>UIBackgroundModes</key>
+ 	<array>
+ 		<string>audio</string>
+diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
+index c6c0161..0eb42a9 100644
+--- a/wolkaraforever/Touch/TouchControls.m
++++ b/wolkaraforever/Touch/TouchControls.m
+@@ -155,12 +155,16 @@ static BOOL hardwareKeyboardAttached(void) {
+ // Personal build: a hardware keyboard's Return opens the Composer for typing, so an input method
+ // (Zhuyin, Pinyin) composes in a real UIKit text view instead of the game getting raw key
+ // characters. A stored choice wins; without one it is on when the app speaks Chinese.
+-static NSString *const TKHardwareReturnComposerKey = @"TKHardwareReturnOpensComposer";
++// (v2: the first key held an accidental "off" from a zhtw test; a fresh key starts on again.)
++static NSString *const TKHardwareReturnComposerKey = @"TKHardwareReturnOpensComposer.v2";
+ static BOOL TKHardwareReturnComposerEnabled(void) {
+     id saved = [NSUserDefaults.standardUserDefaults objectForKey:TKHardwareReturnComposerKey];
+     if ([saved isKindOfClass:NSNumber.class]) return [saved boolValue];
+     return [AKHostLanguageCode() hasPrefix:@"zh"];
+ }
++// Personal build: a lone Shift switches a draft between the input method and English whenever a
++// Chinese-speaking app types into it on a hardware keyboard, whatever opened the draft.
++static BOOL TKShiftSwitchEnabled(void) { return [AKHostLanguageCode() hasPrefix:@"zh"]; }
+ 
+ @interface AKTouchControls (KeyboardState)
+ - (void)updateKeyboardButton;
+@@ -420,7 +424,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+ // other key (and every key in input-method mode) takes UIKit's path, where Zhuyin composes and
+ // offers its candidates. A Shift pressed and released alone switches between the two.
+ - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+-    if (!TKHardwareReturnComposerEnabled()) { [super pressesBegan:presses withEvent:event]; return; }
++    if (!TKShiftSwitchEnabled()) { [super pressesBegan:presses withEvent:event]; return; }
+     NSMutableSet<UIPress *> *rest = [NSMutableSet set];
+     for (UIPress *press in presses) {
+         UIKey *key = press.key;
+@@ -458,7 +462,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+     return rest;
+ }
+ - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+-    if (TKHardwareReturnComposerEnabled()) {
++    if (TKShiftSwitchEnabled()) {
+         for (UIPress *press in presses) {
+             if (!press.key || !TKIsShift(press.key.keyCode)) continue;
+             if (_tkShiftAlone && press.timestamp - _tkShiftDownAt < 0.6 && !self.markedTextRange) {
+diff --git a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+index d763c35..d57aa8e 100644
+--- a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
++++ b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+@@ -26,10 +26,12 @@ diff --git a/translation/AppKit/AppKit.m b/translation/AppKit/AppKit.m
+ +        float lines = copysignf(due - tkWheelLines, v); tkWheelLines = due;
+          NSEvent *event=[NSEvent new];event.window=view.nsWindow;event.type=NSEventTypeScrollWheel;
+          event.locationInWindow=view.nsWindow.ak_mouseLocation;event.modifierFlags=view->_mods;
+-         // GCMouse reports the device's own direction. AppKit's deltas follow
+-         // natural scrolling, the default on the iPad as on the Mac.
++-        // GCMouse reports the device's own direction. AppKit's deltas follow
++-        // natural scrolling, the default on the iPad as on the Mac.
+ -        event.deltaX=event.scrollingDeltaX=-x;event.deltaY=event.scrollingDeltaY=-y;
+-+        event.deltaX=event.scrollingDeltaX=0;event.deltaY=event.scrollingDeltaY=-lines;
+++        // The x-axis stream already runs the way the game wants (zhtw3 tested the negated
+++        // sign: the wheel zoomed backwards).
+++        event.deltaX=event.scrollingDeltaX=0;event.deltaY=event.scrollingDeltaY=lines;
+          event.timestamp=NSProcessInfo.processInfo.systemUptime;[NSApp postEvent:event atStart:NO];
+      };
+      AKLog(@"raw mouse input installed");
+-- 
+2.43.0
+

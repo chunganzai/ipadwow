@@ -1,0 +1,1156 @@
+From 82149b3116fec155cf3509f59414f92053afb1c6 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 13:10:21 +0800
+Subject: [PATCH 06/13] Personal build: Traditional Chinese (zh-Hant) app
+ language
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Adds zh-Hant.lproj (all 872 strings), a 繁體中文 choice in App language,
+System Default matching zh-Hant/TW/HK/MO, and offers zhTW as the game
+language when the app is switched to Chinese.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Shell/WKLocalization.h         |   2 +
+ wolkaraforever/Shell/WKLocalization.m         |  21 +-
+ wolkaraforever/Shell/WolkaraForeverConfig.m   |   2 +-
+ .../Shell/zh-Hant.lproj/Localizable.strings   | 943 ++++++++++++++++++
+ wolkaraforever/Touch/AKHostLocalization.m     |   7 +
+ wolkaraforever/WoW/WoWViewController.m        |   3 +-
+ wolkaraforever/overlay.map                    |   1 +
+ wolkaraforever/tools/check_localization.py    |   1 +
+ 8 files changed, 975 insertions(+), 5 deletions(-)
+ create mode 100644 wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
+
+diff --git a/wolkaraforever/Shell/WKLocalization.h b/wolkaraforever/Shell/WKLocalization.h
+index fcfde82..91a2da1 100644
+--- a/wolkaraforever/Shell/WKLocalization.h
++++ b/wolkaraforever/Shell/WKLocalization.h
+@@ -36,6 +36,8 @@ typedef NS_ENUM(NSInteger, WKAppLanguage) {
+     WKAppLanguageEnglish,
+     WKAppLanguageGerman,
+     WKAppLanguageFrench,
++    // Personal build: Traditional Chinese (zh-Hant.lproj).
++    WKAppLanguageChineseTraditional,
+ };
+ 
+ /// Posted when the app-language setting changes, on the thread that changed it. The
+diff --git a/wolkaraforever/Shell/WKLocalization.m b/wolkaraforever/Shell/WKLocalization.m
+index c3b5eda..6901b78 100644
+--- a/wolkaraforever/Shell/WKLocalization.m
++++ b/wolkaraforever/Shell/WKLocalization.m
+@@ -36,11 +36,14 @@ NSString *const WKAppLanguageDefaultsKey = @"WolkaraForeverAppLanguage";
+ static NSString *const WKLanguageEnglish = @"en";
+ static NSString *const WKLanguageGerman = @"de";
+ static NSString *const WKLanguageFrench = @"fr";
++// Personal build: Traditional Chinese. Matched from zh-Hant, zh-TW, zh-HK and zh-MO only;
++// Simplified Chinese has no table here and falls through like any unsupported language.
++static NSString *const WKLanguageChineseTraditional = @"zh-Hant";
+ 
+ static NSArray<NSString *> *WKSupportedLanguageCodes(void) {
+     static NSArray<NSString *> *codes;
+     static dispatch_once_t once;
+-    dispatch_once(&once, ^{ codes = @[WKLanguageEnglish, WKLanguageGerman, WKLanguageFrench]; });
++    dispatch_once(&once, ^{ codes = @[WKLanguageEnglish, WKLanguageGerman, WKLanguageFrench, WKLanguageChineseTraditional]; });
+     return codes;
+ }
+ 
+@@ -159,6 +162,12 @@ static NSBundle *WKResourceBundleOverride;
+     // reach this method.
+     NSString *normalised = [identifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"];
+     NSString *primary = [normalised componentsSeparatedByString:@"-"].firstObject.lowercaseString;
++    if ([primary isEqual:@"zh"]) {
++        NSString *lower = normalised.lowercaseString;
++        if ([lower containsString:@"-hant"] || [lower hasSuffix:@"-tw"] || [lower hasSuffix:@"-hk"] ||
++            [lower hasSuffix:@"-mo"]) return WKLanguageChineseTraditional;
++        return nil;
++    }
+     return [WKSupportedLanguageCodes() containsObject:primary] ? primary : nil;
+ }
+ 
+@@ -169,6 +178,7 @@ static NSBundle *WKResourceBundleOverride;
+         NSString *code = [self matchedCodeForLanguageIdentifier:identifier];
+         if ([code isEqual:WKLanguageGerman]) return WKAppLanguageGerman;
+         if ([code isEqual:WKLanguageFrench]) return WKAppLanguageFrench;
++        if ([code isEqual:WKLanguageChineseTraditional]) return WKAppLanguageChineseTraditional;
+         if ([code isEqual:WKLanguageEnglish]) return WKAppLanguageEnglish;
+     }
+     // No supported language anywhere in the list: English, the language every build is
+@@ -179,6 +189,7 @@ static NSBundle *WKResourceBundleOverride;
+ + (NSString *)codeForLanguage:(WKAppLanguage)language {
+     if (language == WKAppLanguageGerman) return WKLanguageGerman;
+     if (language == WKAppLanguageFrench) return WKLanguageFrench;
++    if (language == WKAppLanguageChineseTraditional) return WKLanguageChineseTraditional;
+     return WKLanguageEnglish;
+ }
+ 
+@@ -186,6 +197,7 @@ static NSBundle *WKResourceBundleOverride;
+     switch (language) {
+     case WKAppLanguageGerman: return WKLanguageGerman;
+     case WKAppLanguageFrench: return WKLanguageFrench;
++    case WKAppLanguageChineseTraditional: return WKLanguageChineseTraditional;
+     case WKAppLanguageEnglish: return WKLanguageEnglish;
+     case WKAppLanguageSystem: default: return @"system";
+     }
+@@ -197,12 +209,13 @@ static NSBundle *WKResourceBundleOverride;
+     if ([text isEqual:WKLanguageEnglish]) return WKAppLanguageEnglish;
+     if ([text isEqual:WKLanguageGerman]) return WKAppLanguageGerman;
+     if ([text isEqual:WKLanguageFrench]) return WKAppLanguageFrench;
++    if ([text isEqual:WKLanguageChineseTraditional.lowercaseString]) return WKAppLanguageChineseTraditional;
+     // Includes "system", and anything a hand-edited config file invented.
+     return WKAppLanguageSystem;
+ }
+ 
+ + (NSArray<NSNumber *> *)choices {
+-    return @[@(WKAppLanguageEnglish), @(WKAppLanguageFrench), @(WKAppLanguageGerman), @(WKAppLanguageSystem)];
++    return @[@(WKAppLanguageEnglish), @(WKAppLanguageFrench), @(WKAppLanguageGerman), @(WKAppLanguageChineseTraditional), @(WKAppLanguageSystem)];
+ }
+ 
+ - (WKAppLanguage)resolvedLanguage {
+@@ -215,7 +228,8 @@ static NSBundle *WKResourceBundleOverride;
+ - (NSLocale *)locale {
+     return [NSLocale localeWithLocaleIdentifier:
+         self.resolvedLanguage == WKAppLanguageGerman ? @"de_DE"
+-        : self.resolvedLanguage == WKAppLanguageFrench ? @"fr_FR" : @"en_GB"];
++        : self.resolvedLanguage == WKAppLanguageFrench ? @"fr_FR"
++        : self.resolvedLanguage == WKAppLanguageChineseTraditional ? @"zh_TW" : @"en_GB"];
+ }
+ 
+ - (NSString *)resolvedLanguageName {
+@@ -225,6 +239,7 @@ static NSBundle *WKResourceBundleOverride;
+ + (NSString *)nativeNameForLanguage:(WKAppLanguage)language {
+     if (language == WKAppLanguageGerman) return @"Deutsch";
+     if (language == WKAppLanguageFrench) return @"Français";
++    if (language == WKAppLanguageChineseTraditional) return @"繁體中文";
+     return @"English";
+ }
+ 
+diff --git a/wolkaraforever/Shell/WolkaraForeverConfig.m b/wolkaraforever/Shell/WolkaraForeverConfig.m
+index 271da7e..462fbec 100644
+--- a/wolkaraforever/Shell/WolkaraForeverConfig.m
++++ b/wolkaraforever/Shell/WolkaraForeverConfig.m
+@@ -106,7 +106,7 @@ static NSDictionary<NSString *, NSDictionary *> *TKWolkaraForeverConfigSchema(vo
+             // database long before this schema knew it, so the game's German setting was
+             // being refused on export and silently dropped on import.
+             @"WoWLocale": @{@"kind": @"enum", @"values": @[@"enUS", @"frFR", @"esES", @"deDE", @"zhTW"]},
+-            @"WolkaraForeverAppLanguage": @{@"kind": @"enum", @"values": @[@"en", @"de", @"fr", @"system"]},
++            @"WolkaraForeverAppLanguage": @{@"kind": @"enum", @"values": @[@"en", @"de", @"fr", @"zh-Hant", @"system"]},
+             @"WolkaraForeverGameLanguageOfferShown": @{@"kind": @"bool"},
+             @"AKVoiceEnabled": @{@"kind": @"bool"},
+             @"AKVoiceMode": @{@"kind": @"int", @"min": @0, @"max": @1},
+diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
+new file mode 100644
+index 0000000..aa1441e
+--- /dev/null
++++ b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
+@@ -0,0 +1,943 @@
++/* WolkaraForever: the app's Traditional Chinese (Taiwan) strings.
++ *
++ * Personal build. Same keys and conversions as en.lproj/Localizable.strings;
++ * wolkaraforever/tools/check_localization.py checks both.
++ */
++
++/* ---- Common ---- */
++"common.cancel" = "取消";
++"common.ok" = "好";
++"common.back" = "返回";
++"common.done" = "完成";
++
++/* ---- App language ---- */
++"lang.system" = "系統預設";
++"lang.row" = "App 語言：%@";
++"lang.title" = "App 語言";
++"lang.message" = "App 語言只改變 WolkaraForever 自己的介面文字和訊息。遊戲語言是另一個設定：它決定《魔獸世界》下載的文字和語音。";
++"lang.confirm.title" = "也要改遊戲語言嗎？";
++"lang.confirm.message" = "WolkaraForever 現在是繁體中文。遊戲的文字和語音是另一個設定；這是第一次在這裡選擇中文，所以可以順便把遊戲語言也改成繁體中文。";
++"lang.confirm.yes" = "遊戲語言也改成繁體中文";
++"lang.confirm.no" = "遊戲語言不變";
++"lang.confirm.changed" = "遊戲語言已改成繁體中文。按「開始遊戲」前會先更新該語言的檔案。";
++"lang.gameChanged.title" = "遊戲語言已設為繁體中文";
++
++/* ---- Home page ---- */
++"home.settings" = "設定";
++"home.refresh" = "檢查更新";
++"home.box.edition" = "遊戲設定管理";
++"home.edition.row" = "遊戲版本：%@";
++"home.preferences.row" = "地區／語言：%@ %@";
++"home.box.addons" = "插件管理";
++"home.box.voice" = "輸入管理";
++"home.box.profile" = "效能管理";
++"home.box.performance" = "介面管理";
++"home.box.launcherManager" = "啟動器管理";
++
++"home.launcher.interfaceMode.row" = "介面模式：%@";
++"home.launcher.interfaceMode.title" = "介面模式";
++"home.launcher.interfaceMode.message" = "選擇這個啟動器要使用的介面。切換不會安裝、停用、移除或更新任何插件。";
++"home.launcher.interfaceMode.auto" = "自動";
++"home.launcher.interfaceMode.auto.value" = "自動（%@）";
++"home.launcher.interfaceMode.ipados" = "iPadOS";
++"home.launcher.interfaceMode.ios" = "iOS";
++"home.launcher.interfaceMode.iosduo" = "iOS（Duo）";
++"home.launcher.interfaceSetup.row" = "編輯控制器配置";
++"home.launcher.interfaceSetup.title" = "控制器配置";
++/* The three rows that used to be inside the one Controller Layout sheet. */
++"home.launcher.layout.create" = "建立控制器配置";
++"home.launcher.layout.createTitle" = "建立控制器配置";
++"home.launcher.layout.createMessage" = "選一個起點。它會成為目前使用的配置，接著幫它命名，之後才能用「還原」找回來。";
++"home.launcher.layout.restore" = "還原控制器配置";
++"home.launcher.layout.restoreTitle" = "還原控制器配置";
++"home.launcher.layout.restoreMessage" = "這個 App 儲存過的配置，或備份檔裡的配置。";
++"home.launcher.layout.restoreFile" = "從備份檔還原…";
++"home.launcher.layout.backup" = "備份控制器配置";
++"home.launcher.layout.backupFailed.title" = "無法備份配置";
++"home.launcher.layout.backupFailed.message" = "無法寫入配置檔。";
++"home.launcher.layout.importFailed.title" = "這個檔案不是配置備份";
++"home.launcher.layout.importFailed.message" = "請選擇由「備份控制器配置」產生的 WolkaraForever-Layout-….json 檔案。";
++"home.launcher.layout.importDone.title" = "配置已還原";
++"home.launcher.layout.importDone.message" = "現在使用的是備份檔裡的配置。";
++"home.launcher.interfaceSetup.message" = "控制按鈕的位置和大小、畫面哪些區域留給遊戲，以及每個按鈕送出哪個手把按鍵。會和這個 App 的設定一起儲存，下次還在。";
++"home.launcher.interfaceSetup.template.plain" = "基本（固定搖桿）";
++"home.launcher.interfaceSetup.template.duo" = "Duo（浮動搖桿、角落跳躍）";
++"home.launcher.interfaceSetup.template.duo-addon" = "Duo，並預留插件空間";
++"home.launcher.interfaceSetup.save" = "儲存這個配置…";
++"home.launcher.interfaceSetup.saveTitle" = "儲存配置";
++"home.launcher.interfaceSetup.savePlaceholder" = "名稱";
++"home.launcher.interfaceSetup.delete" = "刪除已儲存的配置…";
++"home.launcher.interfaceSetup.buttons" = "按鈕…";
++"home.launcher.interfaceSetup.buttons.message" = "每個螢幕按鈕送出哪個手把按鍵。該按鍵在遊戲裡做什麼，由遊戲自己的控制器綁定決定。";
++"home.launcher.interfaceSetup.buttons.choose" = "選擇這個按鈕要送出的按鍵";
++"home.launcher.interfaceSetup.reserve" = "保留一塊區域…";
++"home.launcher.interfaceSetup.simple" = "簡易配置（兩個搖桿、ABXY、肩鍵）";
++"home.launcher.interfaceSetup.stickButtons" = "搖桿按鍵（點兩下 L3／R3）";
++"home.launcher.interfaceSetup.addZone" = "新增技能區";
++"home.launcher.interfaceSetup.clearZones" = "清除所有技能區";
++"home.launcher.interfaceSetup.reserve.hint" = "在畫面上拖曳出控制按鈕不能覆蓋的區域（例如插件放自己按鈕的地方），然後按「好」。";
++
++"home.addons.install" = "安裝插件（Curse 與直接安裝）";
++"home.addons.install.needsgame" = "安裝插件（Curse 與直接安裝）（請先安裝遊戲）";
++"home.addons.recommended.macEver" = "安裝推薦插件（Mac-Ever）";
++"home.addons.recommended.wolkaraRoue" = "安裝推薦插件（WolkaraRoue）";
++"home.addons.directory" = "開啟插件資料夾";
++"home.addons.directory.needsgame" = "開啟插件資料夾（請先安裝遊戲）";
++"home.addons.backup" = "備份插件";
++"home.addons.backup.needsgame" = "備份插件（請先安裝遊戲）";
++"home.addons.restore" = "還原插件";
++"home.addons.restore.needsgame" = "還原插件（請先安裝遊戲）";
++"home.addons.backup.done.title" = "插件已備份";
++"home.addons.backup.done.message" = "已將 %@ 存到遊戲的 WTF/Backups 資料夾。";
++"home.addons.backup.failed.title" = "無法備份插件";
++"home.addons.backup.failed.message" = "無法寫入備份。";
++"home.addons.restore.title" = "還原插件";
++"home.addons.restore.message" = "選擇要還原的備份。插件資料夾會被它取代。";
++"home.addons.restore.none.title" = "還沒有插件備份";
++"home.addons.restore.none.message" = "「備份插件」會建立備份；「還原插件」會把備份放回去。";
++"home.addons.restore.confirm.title" = "要取代插件資料夾嗎？";
++"home.addons.restore.confirm.message" = "Interface/AddOns 裡的所有內容都會被 %@ 取代。";
++"home.addons.restore.action" = "取代";
++"home.addons.restore.done.title" = "插件已還原";
++"home.addons.restore.done.message" = "Interface/AddOns 現在是 %@ 的內容。";
++"home.addons.restore.failed.title" = "無法還原插件";
++"home.addons.restore.failed.message" = "插件資料夾維持原狀。";
++"addons.backup.noComponent" = "這個版本缺少插件備份元件。";
++"home.voice.keys" = "按鍵／控制器按鈕設定";
++"home.voice.test" = "測試語音與聽寫";
++"home.touchpad.configuration" = "控制器觸控板設定";
++"home.permissions" = "切換權限（麥克風與語音辨識）";
++"home.performance.backup" = "備份 WoW 介面設定";
++"home.performance.reset" = "重設為預設 WoW 介面設定";
++"home.performance.restore" = "還原 WoW 介面設定";
++"home.performance.settingsFolder" = "開啟設定資料夾";
++"home.performance.gamepad" = "手把介面";
++"home.performance.batterySaverMode" = "省電模式";
++"home.performance.batterySaverOptions" = "省電選項";
++"home.batterySaver.title" = "省電";
++"home.batterySaver.options.note" = "這些選項在省電模式開啟時生效，下次啟動遊戲時套用。無論如何都會記住你的選擇。";
++"batterySaver.selected" = "已選擇";
++"home.batterySaver.frameLimit.title" = "幀率上限";
++"home.batterySaver.frameLimit.message" = "「自動」是接電源時 60 FPS、用電池時 30 FPS。低耗電模式會把任何上限降到 30 FPS；裝置溫度不會改變它。下次啟動遊戲時套用。";
++"home.batterySaver.afk.title" = "暫離省電";
++"home.batterySaver.afk.message" = "超過這段時間沒有操作，畫面會變暗，遊戲維持 10 FPS。之後第一次觸控、按鍵、滑鼠或控制器操作只會喚醒它。下次啟動遊戲時套用。";
++"home.batterySaver.frame.automatic" = "自動";
++"home.batterySaver.frame.30" = "30 FPS";
++"home.batterySaver.frame.60" = "60 FPS";
++"home.batterySaver.afk.2" = "2 分鐘";
++"home.batterySaver.afk.5" = "5 分鐘";
++"home.batterySaver.afk.10" = "10 分鐘";
++"home.batterySaver.off" = "關閉";
++"home.performance.renderProfile" = "繪圖設定檔：%@";
++"home.performance.deviceProfile" = "裝置設定檔：%@";
++"home.render.performance" = "效能";
++"home.render.balanced" = "平衡";
++"home.render.quality" = "畫質";
++"home.diagnostics" = "診斷與記錄";
++"home.updates.note" = "會自動更新。下載時請保持這個 App 開啟。";
++
++"home.status.running" = "執行中";
++"home.status.running.detail" = "遊戲已開啟。從遊戲自己的選單離開即可回到這裡。";
++"home.status.starting" = "啟動中…";
++"home.status.starting.detail" = "正在準備啟動。請保持這個 App 開啟。";
++"home.status.failed" = "無法啟動";
++"home.status.failed.session" = "WolkaraForever 這次無法啟動遊戲。請關閉 WolkaraForever 再重新開啟。詳細資訊在「診斷與記錄」。";
++"home.status.failed.retry" = "請再試一次。詳細資訊在「診斷與記錄」。";
++"home.status.closed" = "遊戲已關閉";
++"home.status.closed.detail" = "WolkaraForever 無法在這個程序中再次啟動遊戲。請關閉 WolkaraForever 再重新開啟。";
++"home.action.close" = "關閉 WolkaraForever";
++"home.action.retry" = "再試一次";
++"home.status.updating" = "正在更新遊戲…";
++"home.action.updating" = "更新中…";
++"home.status.checking" = "正在檢查更新…";
++"home.status.checking.detail" = "正在比對最新版本和已安裝的遊戲。";
++"home.action.checking" = "檢查中…";
++"home.status.updateInterrupted" = "更新中斷";
++"home.status.checkFailed" = "無法檢查這個版本";
++"home.status.updateInterrupted.detail" = "已安裝的遊戲完整保留。再試一次即可繼續更新；詳細資訊請看「設定」。";
++"home.status.checkFailed.detail" = "無法確認遊戲是否為最新版本。請檢查網路連線後再試一次。";
++"home.status.missing" = "尚未安裝";
++"home.status.missing.detail" = "在這台裝置上安裝這個版本。下載可能需要數 GB。";
++"home.action.install" = "安裝";
++"home.status.outdated" = "需要更新";
++"home.status.localeUpdate" = "需要更新語言";
++"home.status.outdated.detail" = "有較新的版本。更新會自動開始。";
++"home.status.localeUpdate.detail" = "需要下載所選的語言。更新會自動開始。";
++"home.action.update" = "需要更新才能遊玩";
++"home.status.repair" = "遊戲檔案需要處理";
++"home.status.repair.detail" = "無法驗證所有遊戲檔案。「修復」會重新下載原始檔案，並保留你的設定和插件。";
++"home.action.repair" = "修復安裝";
++"home.status.ready" = "可以開始遊戲";
++"home.status.ready.detail" = "遊戲已是最新版本。";
++"home.action.play" = "開始遊戲";
++"home.action.startupUnavailable" = "無法啟動";
++
++"home.phase.snapshot" = "準備安裝";
++"home.phase.manifests" = "讀取更新內容";
++"home.phase.verify" = "檢查現有資料";
++"home.phase.reuse" = "比對已安裝內容";
++"home.phase.indices" = "尋找下載檔案";
++"home.download.remaining" = "剩約 %@";
++"home.phase.download" = "下載新資料";
++"home.phase.files" = "安裝遊戲檔案";
++"home.phase.activate" = "完成更新";
++"home.phase.complete" = "更新完成";
++"home.phase.preparing" = "準備中…";
++
++"home.version.upToDate" = "版本 %@ · 檢查於 %@";
++"home.version.compare" = "已安裝 %@ · 可用 %@";
++
++
++"home.edition.title" = "選擇遊戲版本";
++"home.preferences.title" = "下載偏好";
++"home.preferences.message" = "這些設定不會改變遊戲的登入地區。更改「語言」會更新永恆版的文字和語音語言，並下載該語言的檔案。";
++"home.preferences.region" = "地區";
++"home.preferences.language" = "語言";
++"home.preferences.downloadLanguage" = "下載語言";
++"region.eu" = "歐洲";
++"region.us" = "美洲";
++"region.kr" = "韓國";
++"region.tw" = "台灣";
++"region.cn" = "中國";
++"locale.enUS" = "英文";
++"locale.frFR" = "法文";
++"locale.esES" = "西班牙文";
++"locale.deDE" = "德文";
++"locale.zhCN" = "簡體中文";
++"locale.zhTW" = "繁體中文";
++
++"home.settings.title" = "設定";
++"home.settings.message" = "這個 App 開著時會自動安裝更新。設定和插件都會保留。啟動準備和下載更新是分開的。";
++"home.settings.repair" = "驗證並修復遊戲檔案";
++"home.settings.diagnostics" = "診斷與記錄";
++"home.settings.addonDiagnostics" = "插件管理診斷";
++"home.settings.networkHealthOn" = "下次啟動時記錄網路狀況";
++"home.settings.networkHealthOff" = "下次啟動時不記錄網路狀況";
++"home.settings.networkHealth.title" = "已啟用網路狀況記錄";
++"home.settings.networkHealth.message" = "實驗功能：下次啟動遊戲時，最多記錄 15 分鐘匿名的 TCP 連線統計。不記錄位址、連接埠、名稱、傳輸內容、帳號密碼或遊戲資料。";
++"home.settings.touchpadPointerOn" = "把控制器觸控板當滑鼠";
++"home.settings.touchpadPointerOff" = "不再把控制器觸控板當滑鼠";
++"home.settings.touchpadSpeed" = "控制器觸控板速度：%@";
++"home.settings.touchpadSpeed.title" = "控制器觸控板速度";
++"home.settings.touchpadSpeed.slow" = "慢";
++"home.settings.touchpadSpeed.normal" = "一般";
++"home.settings.touchpadSpeed.fast" = "快";
++"home.settings.about" = "關於與開放原始碼授權";
++"home.settings.technical" = "技術細節";
++"home.settings.details.title" = "詳細資訊";
++
++"home.backup.done.title" = "備份完成";
++"home.backup.done.message" = "已將 %@ 存到遊戲的 WTF/Backups 資料夾。";
++"home.backup.failed.title" = "備份失敗";
++"home.backup.failed.message" = "無法建立備份。";
++"home.backup.failed.reason" = "無法建立備份：%@";
++"home.reset.confirm.title" = "要重設為預設畫面設定嗎？";
++"home.reset.confirm.message" = "永恆版下次啟動時會重新產生預設畫面設定。會先完整備份 WTF 和 Interface，之後可用「還原 WoW 介面設定」全部還原。";
++"home.reset.action" = "重設畫面";
++"home.reset.noBackup.title" = "沒有任何變更";
++"home.reset.noBackup.message" = "無法建立備份，所以畫面設定維持原狀。%@";
++"home.reset.incomplete.title" = "重設未完成";
++"home.reset.incomplete.message" = "備份是 %@，但畫面設定無法重設。%@";
++"home.reset.done.title" = "畫面已重設";
++"home.reset.done.message" = "預設畫面設定會在永恆版下次啟動時生效。備份：%@。";
++"home.restore.none.title" = "沒有可還原的備份";
++"home.restore.none.message" = "請先執行「備份 WoW 介面設定」；這裡顯示的就是它產生的 ZIP。";
++"home.restore.notBackup.title" = "不是備份檔";
++"home.restore.notBackup.message" = "請從遊戲的 WTF/Backups 資料夾選擇 WoW-UI ZIP。";
++"home.restore.done.title" = "還原完成";
++"home.restore.done.message" = "已還原 %@。完整的永恆版介面（設定、按鍵綁定、SavedVariables、手把設定和插件）會在下次啟動時套用。先前的狀態已存成 %@。";
++"home.restore.failed.title" = "還原失敗";
++"home.restore.failed.message" = "無法還原所選的備份。";
++"home.restore.failed.reason" = "無法還原所選的備份：%@";
++"home.restore.safetyFailed" = "無法建立安全備份，所以沒有還原任何東西。%@";
++"home.gamepad.on.title" = "已開啟手把介面";
++"home.gamepad.off.title" = "已關閉手把介面";
++"home.gamepad.message" = "會在永恆版下次啟動時生效。";
++"home.gamepad.unchanged.title" = "手把介面沒有變更";
++"home.gamepad.unchanged.message" = "無法儲存這個設定。";
++"home.gamepad.unchanged.reason" = "無法儲存這個設定：%@";
++"home.render.title" = "繪圖設定檔";
++"home.render.message" = "永恆版下次啟動時套用。這是永恆版在 %@ 上自己的繪圖比例；遊戲本身的設定不會改變。";
++"home.render.ready.title" = "繪圖設定檔已就緒";
++"home.render.ready.message" = "%@ 會在永恆版下次啟動時生效。遊戲本身的設定沒有任何變更。";
++"home.render.confirm.title" = "高於建議值";
++"home.render.confirm.quality" = "「畫質」會以螢幕完整解析度繪製 3D 世界（%2$@ 上的 %1$@），繪圖負擔比這個設定檔的預設值高很多。調低遊戲自己的「繪圖比例」可以降回來。";
++"home.render.confirm.balanced" = "「平衡」會以 %1$@ 繪製遊戲（在 %2$@ 上），像素比這個設定檔的預設值多，繪圖負擔可能較高。";
++"home.render.confirm.finding.missedBudget" = "在這台 iPad 上實測，完整解析度達不到幀時間目標。";
++"home.render.confirm.finding.graphicsWork" = "在這台 iPad 上以 30 FPS 實測，完整解析度的繪圖負擔約是「效能」的 2.5 倍。";
++"home.render.confirm.yes" = "使用%@";
++"home.profile.title" = "裝置設定檔";
++"home.profile.message" = "這台裝置是 %@。「自動」會使用為它實測的設定檔；也可以選其他裝置來比較，它在每個地方都會標示為預覽。";
++"home.profile.automatic" = "自動（建議）— %@";
++"home.profile.automaticRow" = "自動 — %@";
++"home.profile.overrideRow" = "預覽 — %@";
++"home.profile.unknown" = "這台裝置（無法辨識）";
++"home.profile.override.title" = "預覽設定檔";
++"home.profile.override.message" = "%1$@ 不是這台裝置（%2$@）。它只用來比較，繪圖會依照該設定檔的安全比例。";
++"home.addons.unavailable.title" = "無法使用插件";
++"home.addons.unavailable.message" = "無法開啟遊戲資料夾。";
++"home.addons.unavailable.reason" = "無法開啟遊戲資料夾：%@";
++"home.settingsFolder.unavailable.title" = "無法使用設定資料夾";
++"home.settingsFolder.unavailable.message" = "無法開啟遊戲的設定資料夾。";
++"home.settingsFolder.unavailable.reason" = "無法開啟遊戲的設定資料夾：%@";
++"home.about.title" = "關於";
++"about.intro" = "WolkaraForever：以 Tolkara 打造的獨立《魔獸世界》啟動器。與 Blizzard Entertainment 無關，也未經其認可。《魔獸世界》屬於 Blizzard Entertainment。\n\n";
++"about.documentMissing" = "這個版本缺少 %@。";
++"about.document.ownLicence" = "WolkaraForever — 本 App 的授權";
++"about.document.ownNotices" = "WolkaraForever — 聲明，以及本 App 所改編內容的授權";
++"about.document.platformLicence" = "Tolkara — 本 App 所使用的平台";
++"about.document.platformNotices" = "Tolkara — 聲明";
++
++/* ---- App shell: launch, session and closing page ---- */
++"shell.localSigning.needs" = "本機簽署需要這個 App 的頁面容器，位置在 %@（可在「檔案」>「我的 iPad」> %@ > LocalSigning 看到）。用本機簽署方式編譯時，WolkaraForever 的安裝腳本會建立並複製它；請參閱 docs/BUILDING.md。";
++"shell.leaving" = "正在離開遊戲";
++"shell.closing.instructions" = "倒數到零時 WolkaraForever 會關閉，重新開啟後會回到這個頁面，可以直接開始遊戲。";
++"shell.reopen.title" = "請重新開啟 App";
++"shell.reopen.message" = "每次只能啟動一個 App。請在 App 切換器裡關閉這個 App，再重新開啟。";
++"shell.cannotStart.title" = "無法啟動 App";
++"shell.addAppFirst" = "請先把 App 加入資料庫。";
++"shell.session.used" = "這次已經啟動過 %@。請在 App 切換器裡關閉這個 App，再重新開啟來啟動 App。";
++"shell.preparingApp" = "正在準備 %@…";
++"shell.containerNeeded.title" = "需要頁面容器";
++"shell.loadingGame" = "正在載入遊戲。請保持這個 App 開啟。";
++"shell.connecting" = "正在連線到啟動服務…";
++"shell.localLaunch.failed" = "本機啟動無法準備。請關閉並重新開啟 App 再試一次。\n";
++"shell.auth.title" = "開發者服務尚未就緒";
++"shell.auth.notEnrolled" = "這台 iPad 尚未註冊開發者服務，所以沒有準備記憶體，也沒有啟動遊戲。註冊只需要在 Mac 上做一次：在 iPad 連接並解鎖時執行 tools/enroll.sh，然後重新開啟 WolkaraForever。";
++"shell.auth.untrustedPeer" = "這台 iPad 有回應，但配對身分驗證失敗，所以沒有準備任何東西，也沒有啟動遊戲。如果 iPad 被清除、還原，或曾和另一台 Mac 配對，請在 Mac 上用 tools/enroll.sh 重新註冊。";
++"shell.auth.developerImage" = "這台 iPad 的開發者服務有回應，但沒有提供可用的除錯服務，所以沒有準備任何東西，也沒有啟動遊戲。請確認「開發者模式」已開啟、開發者磁碟映像已掛載，再試一次。";
++"shell.auth.serviceUnavailable" = "無法連到這台 iPad 的本機開發者服務，所以沒有準備任何東西，也沒有啟動遊戲。請重新開啟 WolkaraForever 再試；如果一直發生，請在 Mac 上用 tools/enroll.sh 重新註冊。";
++"shell.auth.preparation" = "記憶體準備完成，但沒有確認除錯器已脫離，所以沒有啟動遊戲。請重新開啟 WolkaraForever 再試一次。";
++"shell.auth.generic" = "開發者服務無法準備這次啟動，所以沒有啟動遊戲。失敗的步驟寫在 Documents/local-game-setup.txt；請重新開啟 WolkaraForever 再試一次。";
++"shell.jit.title" = "尚未啟用 JIT";
++"shell.jit.message" = "這個 App 開啟時沒有 JIT。請用你的側載工具（例如 SideStore）或 JIT 啟用工具（例如 StikDebug）啟用 JIT，再重新開啟。";
++"shell.checkingLoader" = "正在檢查載入器…不會執行任何 App 程式碼。";
++"shell.preparingToRun" = "正在準備執行，可能需要幾分鐘。請保持這個 App 開啟。";
++"shell.settingUpMemory" = "正在設定 %.0f MiB 的執行記憶體。請保持這個 App 開啟。";
++"shell.mobileData.off" = "\n如果你關閉了行動數據，請等這個步驟完成後再開啟。";
++"shell.mobileData.on" = "\n現在可以重新開啟行動數據。";
++"shell.elapsed" = "已經過";
++"shell.elapsed.a11y" = "啟動經過時間";
++"shell.elapsed.minutes.one" = "%u 分鐘";
++"shell.elapsed.minutes.other" = "%u 分鐘";
++"shell.elapsed.seconds.one" = "%u 秒";
++"shell.elapsed.seconds.other" = "%u 秒";
++"shell.elapsed.value" = "%@ %@";
++"shell.preparationComplete" = "準備完成。正在載入遊戲…";
++"shell.waitingForLocal" = "正在等待本機連線…\n如果使用行動數據，請暫時在控制中心關閉它並回到這裡。我們會在兩分鐘內持續重試，不會關閉 App。\n準備完成後，再開啟行動數據連線到遊戲。";
++"shell.cloudSync" = "正在同步 Steam Cloud 存檔…";
++"shell.cloudFailed" = "Steam Cloud 同步失敗（%@:%ld）。存檔已保留。請參閱 SteamCloud/%@/sync.log。";
++"shell.logUnavailable" = "無法開啟原生執行記錄。";
++"shell.importFirst" = "執行開發載入器前，請先把 App 匯入資料庫。";
++"shell.retry.reopen" = "請關閉並重新開啟 App 再試一次。";
++"shell.retry.reopenOrMode" = "請關閉並重新開啟 App 再試一次，或更改執行模式。";
++"shell.localSigning.failed" = "本機簽署無法啟動：%s\n%@";
++"shell.closed" = " 已關閉。";
++"shell.firstInitializer" = "原始用戶端的第一個初始化程式已返回。";
++"shell.nativeStopped" = "原生啟動已停止。請參閱執行記錄。";
++"shell.sessionEnded" = "工作階段已結束。";
++"shell.session.gameClosed" = "遊戲已關閉。請關閉 WolkaraForever 再重新開啟，即可再次遊玩。";
++"shell.session.didNotStart" = "遊戲沒有啟動。請關閉 WolkaraForever 再重新開啟，然後再試一次。";
++"shell.hasClosed" = " 已關閉";
++"shell.didNotStart" = "遊戲沒有啟動";
++"shell.diagnosticUsedSession" = "這次已執行過診斷測試。啟動 App 前，請在 App 切換器裡關閉這個 App 再重新開啟。";
++
++/* ---- Execution modes ---- */
++"mode.developerService" = "開發者服務";
++"mode.localSigning" = "本機簽署";
++"mode.externalJIT" = "外部 JIT";
++"mode.developerService.summary" = "需要開發者模式、在 Mac 上做一次註冊（tools/enroll.sh），以及 Tolkara 連到這台 iPad 開發者服務的 VPN 式通道。應用程式的程式碼不會被簽署或修改：服務準備好記憶體後就脫離，再由 Tolkara 複製原始程式碼進去。";
++"mode.localSigning.summary" = "需要用你自己的開發者身分簽署的頁面容器，目前要在 Mac 上用 tools/build_signed_container.py 建立，並複製到 Documents/LocalSigning。應用程式的執行檔不會被修改，但容器是它最終程式碼頁面的副本，以你的身分簽署並存放在這台 iPad 上。";
++"mode.externalJIT.summary" = "需要在 Tolkara 開啟時啟用 JIT，可用你側載它的工具（例如 SideStore）或 JIT 啟用工具（例如 StikDebug）。應用程式的程式碼不會被簽署或修改：啟用工具的除錯器準備好記憶體，再由 Tolkara 複製原始程式碼進去。";
++"mode.unavailable.diagnostics" = "這個版本不包含（TolkaraDiagnostics）。";
++"mode.unavailable.tolkara" = "這個版本不包含（Tolkara）。";
++"mode.unavailable.none" = "尚未選擇執行模式。";
++"mode.chooser.title" = "%@ 的啟動選項";
++"mode.chooser.line" = "選擇啟動方式。之後可以在「設定」裡更改。";
++"mode.chooser.current" = "目前使用。%@";
++
++/* ---- Diagnostics menu ---- */
++"diag.runtime.title" = "執行環境";
++"diag.runtime.footer" = "這些檢查只執行 Tolkara 自己的程式碼。";
++"diag.host.title" = "主機診斷";
++"diag.host.detail" = "除錯器、程式碼簽署、記憶體和 arena 上限。不會執行探測範例。";
++"diag.loader.title" = "檢查載入器";
++"diag.loader.detail" = "把最近啟動的 App 載入模擬記憶體，但不執行它。";
++"diag.cpu.title" = "CPU 直譯器";
++"diag.cpu.detail" = "用直譯器執行 Tolkara 的測試程式。";
++"diag.signed.title" = "已簽署程式碼對應";
++"diag.signed.detail" = "重新對應 Tolkara 自己已簽署的頁面。";
++"diag.localShader.title" = "本機著色器編譯器";
++"diag.localShader.detail" = "編譯放在 Documents/LocalShaderProbe 的著色器範例。";
++"diag.capturedShaders.title" = "擷取的著色器";
++"diag.capturedShaders.detail" = "編譯遊戲留在這台 iPad 的 Documents/ShaderRequests 裡的所有著色器庫。";
++"diag.local.title" = "本機啟動";
++"diag.local.footer" = "本機路由會把 Tolkara 連到 iPad 的開發服務。啟動時可能會要求新增 VPN 設定。";
++"diag.directAccess.title" = "檢查直接存取";
++"diag.startRoute.title" = "啟動本機路由";
++"diag.routeService.title" = "檢查本機路由服務";
++"diag.stopRoute.title" = "停止本機路由";
++"diag.stopRoute.result" = "本機路由已停止。";
++"diag.session.title" = "會結束工作階段的測試";
++"diag.session.footer" = "這些測試會執行主機產生的程式碼或載入相容性程式庫，系統可能會關閉 Tolkara。啟動 App 前請先重新開啟。";
++"diag.rw.title" = "執行：RW → RX";
++"diag.dual.title" = "執行：共用 RW／RX 檢視";
++"diag.rwx.title" = "執行：RWX";
++"diag.sample.detail" = "Tolkara 的兩指令範例。";
++"diag.shaderPause.title" = "著色器暫停與恢復";
++"diag.shaderPause.detail" = "需要 Documents/shader-pause-probe.metallib。需時超過一分鐘。";
++"diag.addAppFirst" = "請先把 App 加入資料庫。";
++
++/* ---- Performance overlay (drawn by the guest's compatibility library) ---- */
++"overlay.title" = "效能資訊";
++"overlay.heading" = "效能與溫度";
++"overlay.hint" = "點一下收合 · 拖曳移動位置";
++"overlay.fps" = "%.1f FPS";
++"overlay.fps.waiting" = "-- FPS";
++"overlay.frameRate" = "幀率（60 幀平均）：%.1f FPS · 最近間隔 %.1f ms";
++"overlay.frameRate.waiting" = "幀率：等待畫面中…";
++"overlay.gpu" = "GPU（最近）：%.1f ms（%.0f%% 使用中）· 等待畫面 %.1f ms";
++"overlay.gpu.waiting" = "GPU：等待畫面中…";
++"overlay.thermalState" = "溫度狀態：%@（%@）";
++"overlay.thermal.nominal" = "正常";
++"overlay.thermal.nominal.detail" = "涼";
++"overlay.thermal.fair" = "尚可";
++"overlay.thermal.fair.detail" = "溫";
++"overlay.thermal.serious" = "嚴重";
++"overlay.thermal.serious.detail" = "已降頻";
++"overlay.thermal.critical" = "危急";
++"overlay.thermal.critical.detail" = "大幅降頻";
++"overlay.memory" = "記憶體用量：%.0f MB";
++"overlay.memory.headroom" = "記憶體用量：%.0f MB · 剩餘：%.0f MB";
++"overlay.battery.ac" = "電池：外接電源";
++"overlay.battery" = "電池：%d%%（%@）";
++"overlay.battery.compact" = "%d%%";
++"overlay.battery.charging" = "充電中";
++"overlay.battery.unplugged" = "未接電源";
++"overlay.power" = "低耗電模式：%@";
++"overlay.power.on" = "開啟";
++"overlay.power.off" = "關閉";
++"overlay.accessibilityValue" = "%.1f FPS，溫度%@，已使用 %.0f MB";
++
++/* ---- On-screen controls and keyboard ---- */
++"touch.draft.label" = "替換文字";
++"touch.draft.hint" = "按「替換」會取代選取的遊戲欄位，留空則會清除它。這裡不會顯示遊戲裡原有的文字。";
++"touch.draft.placeholder" = "草稿 · 取代欄位內容；留空則清除";
++"touch.draft.placeholder.mobile" = "Return 送到聊天 · 「替換」寫入選取的欄位";
++"touch.draft.replace" = "替換";
++"touch.draft.replace.hint" = "取代整個選取的遊戲欄位。草稿留空會清除它。不會按 Return。";
++"touch.draft.clear" = "清除草稿";
++"touch.keyboard.show" = "顯示鍵盤";
++"touch.keyboard.hide" = "隱藏鍵盤";
++"touch.toolbar.show" = "顯示工具列";
++"touch.toolbar.hide" = "隱藏工具列";
++"touch.trackpad.enable" = "啟用觸控板模式";
++"touch.trackpad.disable" = "停用觸控板模式";
++"touch.trackpad.hint" = "單指移動、點一下按左鍵。雙指捲動，或點一下按右鍵。三指點一下按中鍵。按住再滑動可拖曳。長按這個按鈕可選滑鼠按鍵。";
++"touch.value.on" = "開啟";
++"touch.value.off" = "關閉";
++"touch.gamepad.automatic" = "自動觸控手把";
++"touch.gamepad.hint" = "沒有連接實體控制器時顯示觸控按鈕。點一下可關閉或恢復自動。";
++"touch.gamepad.value.active" = "使用中";
++"touch.gamepad.value.automatic" = "自動";
++"touch.gamepad.value.off" = "關閉";
++"touch.gamepad.button" = "控制器 %@";
++"touch.gamepad.leftStick" = "控制器左搖桿";
++"touch.gamepad.rightStick" = "控制器右搖桿";
++"touch.gamepad.jump" = "跳躍";
++"touch.autorun" = "自動奔跑";
++"touch.gamepad.doneEditing" = "完成編輯";
++"touch.gamepad.dragHint" = "拖曳按鈕即可移動";
++"touch.settings" = "觸控按鈕設定";
++"touch.settings.title" = "觸控按鈕";
++"touch.settings.transparency" = "透明度";
++"touch.settings.transparency.value" = "透明度 · %.0f%%";
++"touch.settings.shoulderSize" = "肩鍵大小";
++"touch.settings.shoulderSize.value" = "肩鍵大小 · %.0f%%";
++"touch.settings.stickSize" = "搖桿與 ABXY 大小";
++"touch.settings.stickSize.value" = "搖桿與 ABXY 大小 · %.0f%%";
++"touch.settings.outerTriggers" = "扳機鍵放外側";
++"touch.settings.outerTriggers.simple" = "簡易配置沒有扳機鍵可以移動。";
++"touch.settings.sticksOnly" = "只顯示搖桿和跳躍（隱藏其他按鈕）";
++"touch.settings.floatingSticks" = "浮動搖桿（跟著拇指、角落跳躍）";
++"touch.settings.haptics" = "觸覺回饋";
++"touch.settings.overlay" = "效能資訊";
++"touch.settings.overlay.detail" = "效能資訊（FPS 與溫度）";
++"touch.settings.edit" = "編輯配置";
++"touch.settings.edit.detail" = "移動每個肩鍵、+ 鍵，或連同外圈移動搖桿。變更會儲存在這台裝置上。";
++"touch.settings.simpleLayout" = "簡易配置";
++"touch.settings.simpleLayout.hint" = "兩個搖桿、四個 ABXY 鍵、兩個肩鍵和選單鍵。扳機鍵和十字鍵會隱藏；關閉後會放回原來的位置。";
++"touch.settings.simpleLayout.detail" = "兩個搖桿、A/B/X/Y、LB/RB 和選單鍵。「完整」會顯示所有按鈕，現有配置會維持完整。";
++"touch.settings.stickButtons" = "搖桿按鍵（L3/R3）";
++"touch.settings.stickButtons.hint" = "在搖桿上點兩下會按一次該搖桿的按鍵。移動搖桿不受影響。";
++"touch.settings.stickButtons.unsupported" = "這個控制器沒有搖桿按鍵，所以維持關閉。";
++"touch.settings.abilityZones" = "技能區";
++"touch.settings.abilityZones.add" = "新增";
++"touch.settings.abilityZones.clear" = "清除";
++"touch.settings.abilityZones.count" = "已放置 %lu 個";
++"touch.settings.abilityZones.detail" = "技能區是你自己放置的額外按鈕，觸碰時會送出一個控制器按鍵。在配置編輯器裡移動它；在那裡點它可選擇要送出的按鍵。";
++"touch.zone.button" = "技能區：%@";
++"touch.zone.hint" = "觸碰時按下顯示的控制器按鍵。在配置編輯器裡點它可換成其他按鍵。";
++"touch.zone.editing" = "編輯中";
++"touch.zone.choose" = "這個技能區送出的按鍵";
++"touch.settings.reset" = "恢復預設值";
++"touch.leave" = "離開遊戲";
++"touch.leave.hint" = "關閉 WolkaraForever 和遊戲；遊戲尚未儲存的內容會遺失。重新開啟 WolkaraForever 即可再次啟動。";
++"touch.leave.title" = "要離開遊戲嗎？";
++"touch.leave.message" = "遊戲會在不儲存設定的情況下關閉，WolkaraForever 也會一起結束。重新開啟 WolkaraForever 即可啟動遊戲。";
++"touch.leave.keep" = "繼續遊戲";
++"touch.leave.close" = "關閉 WolkaraForever";
++"touch.mouse.left" = "左鍵";
++"touch.mouse.right" = "右鍵";
++"touch.mouse.middle" = "中鍵";
++"touch.key.shift" = "Shift";
++"touch.key.backspace" = "退格";
++"touch.key.return" = "Return";
++"touch.key.dictate" = "聽寫";
++"touch.key.systemKeyboard" = "系統鍵盤";
++"touch.key.numbers" = "數字與符號";
++"touch.key.letters" = "字母";
++"touch.key.space" = "空白鍵";
++"touch.key.escape" = "Esc";
++"touch.key.tab" = "Tab";
++"touch.key.leftArrow" = "左方向鍵";
++"touch.key.rightArrow" = "右方向鍵";
++"touch.key.gameBackspace" = "遊戲退格";
++
++/* ---- Add-on manager ---- */
++"addons.title" = "插件管理";
++"addons.column.name" = "名稱";
++"addons.column.downloads" = "下載次數";
++"addons.column.top" = "熱門";
++"addons.column.latest" = "最新";
++"addons.column.category" = "分類";
++"addons.column.version" = "遊戲版本";
++"addons.column.author" = "作者";
++"addons.untitled" = "未命名插件";
++"addons.thisAddon" = "這個插件";
++"addons.edition" = "版本：%@  ▾";
++"addons.mode.installed" = "已安裝（%lu）";
++"addons.mode.browse" = "瀏覽 CurseForge";
++"addons.search" = "搜尋《魔獸世界》插件";
++"addons.sort" = "排序";
++"addons.filters" = "篩選";
++"addons.columns" = "欄位";
++"addons.projectsFound" = "找到 %@ 個專案";
++"addons.searching" = "搜尋中…";
++"addons.enterKey" = "輸入 CurseForge 金鑰";
++"addons.enterKey.long" = "輸入核准的 CurseForge Core API 金鑰，才能搜尋和安裝《魔獸世界》插件。";
++"addons.sort.current" = "排序：%@";
++"addons.sort.title" = "專案排序";
++"addons.sort.field" = "欄位";
++"addons.sort.direction" = "方向";
++"addons.sort.directionValue" = "方向：%@";
++"addons.sort.ascending" = "遞增";
++"addons.sort.descending" = "遞減";
++"addons.sort.featured" = "精選";
++"addons.sort.popularity" = "熱門度";
++"addons.sort.lastUpdated" = "最後更新";
++"addons.sort.totalDownloads" = "總下載次數";
++"addons.sort.releaseDate" = "發佈日期";
++"addons.sort.tapToChange" = "%@ · 點一下更改";
++"addons.filters.active" = "篩選 · %@";
++"addons.filters.allVersions" = "所有遊戲版本";
++"addons.filters.allCategories" = "所有分類";
++"addons.filters.category" = "分類：%@";
++"addons.filters.chooseCategory" = "選擇分類…";
++"addons.filters.clear" = "清除篩選";
++"addons.filters.gameVersion" = "遊戲版本";
++"addons.filters.categoryTitle" = "依分類篩選";
++"addons.filters.tapToFilter" = "點一下依分類篩選";
++"addons.loadingMore" = "正在載入更多專案…";
++"addons.loading" = "正在載入 CurseForge…";
++"addons.loadingCategories" = "正在載入 CurseForge 分類…";
++"addons.noCategories" = "CurseForge 沒有傳回任何插件分類。";
++"addons.projectsShown" = "%lu／%lu 個專案 · 相容性僅供參考，不會限制安裝";
++"addons.projectsOfShown" = "顯示 %lu／%lu 個專案";
++"addons.recommended.unexpected" = "CurseForge 傳回了不同的專案。請重新整理再試一次。";
++"addons.bundled.name" = "WolkaraRoue（內建）";
++"addons.bundled.detail" = "版本 %@ · SHA-256 %@";
++"addons.bundled.install" = "安裝";
++"addons.bundled.update" = "更新";
++"addons.bundled.installed" = "已從本 App 內建的套件安裝 WolkaraRoue %@。";
++"addons.bundled.unavailable" = "內建的插件套件遺失，或不是這個 App 附帶的那一個。";
++"addons.bundled.title" = "內建插件";
++"addons.by" = "作者：%@";
++"addons.downloads" = "CurseForge 下載次數 %@";
++"addons.installLatest" = "安裝最新的相容檔案";
++"addons.noDistribution" = "%@\n\n這個專案不允許透過 CurseForge API 下載。請開啟專案頁面手動安裝，或匯入 ZIP。";
++"addons.openProject" = "開啟專案頁面";
++"addons.downloading" = "正在下載 %@…";
++"addons.error.incompleteFile" = "CurseForge 傳回的檔案資料不完整。";
++"addons.error.noArchive" = "CurseForge 沒有傳回壓縮檔。";
++"addons.error.providerTitle" = "CurseForge 請求失敗";
++"addons.error.changeTitle" = "無法變更插件";
++"addons.error.installTitle" = "無法安裝插件";
++"addons.error.importTitle" = "無法匯入插件";
++"addons.error.importMessage" = "無法匯入下載的壓縮檔。";
++"addons.installedStatus" = "已安裝 %@。已從它的 TOC 確認與永恆版相容。";
++"addons.installed" = "已安裝";
++"addons.installed.footer" = "可從這台裝置移除任何列出的插件。移除插件會刪除它的套件資料夾。";
++"addons.setUpAccess" = "設定 CurseForge 存取";
++"addons.setUpAccess.detail" = "輸入核准的 Core API 金鑰，才能從 CurseForge 搜尋和安裝。";
++"addons.key.title" = "CurseForge API 金鑰";
++"addons.key.message" = "輸入目前有效的核准金鑰。它只存在這台裝置的鑰匙圈，只會傳送給 CurseForge 的資料 API。";
++"addons.key.placeholder" = "API 金鑰";
++"addons.key.save" = "儲存";
++"addons.key.errorTitle" = "無法儲存金鑰";
++"addons.key.menu" = "CurseForge 金鑰選項";
++"addons.key.change" = "更換 CurseForge 金鑰…";
++"addons.key.change.detail" = "取代已儲存的 Core API 金鑰。";
++"addons.key.remove" = "移除金鑰";
++"addons.key.remove.detail" = "從這台裝置刪除已儲存的 Core API 金鑰。";
++"addons.key.remove.title" = "要移除 CurseForge 金鑰嗎？";
++"addons.key.remove.message" = "「瀏覽」和「探索」需要新的金鑰才能使用 CurseForge。";
++"addons.key.remove.errorTitle" = "無法移除金鑰";
++"addons.loadMore" = "載入更多…";
++"addons.count.one" = "已安裝 %lu 個插件";
++"addons.count.other" = "已安裝 %lu 個插件";
++"addons.count.none" = "沒有安裝任何插件";
++"addons.state.disabled" = "已停用";
++"addons.state.managed" = "受管理";
++"addons.state.unverified" = "未驗證 · 原有";
++"addons.restore" = "還原";
++"addons.disable" = "停用";
++"addons.source.existing" = "原有";
++"addons.source.import" = "WolkaraForever 匯入";
++"addons.source.zip" = "從 ZIP 匯入";
++"addons.version.unknown" = "版本不明";
++
++"addons.refreshing" = "正在從 CurseForge 重新整理…";
++"addons.filters.forever" = "永恆版（%@）";
++"addons.action.install" = "安裝";
++"addons.action.installing" = "安裝中…";
++"addons.action.installed" = "已安裝";
++"addons.action.unavailable" = "無法使用";
++"addons.action.retry" = "重試";
++"addons.action.update" = "更新";
++"addons.action.check" = "檢查";
++"addons.action.updating" = "更新中…";
++"addons.action.upToDate" = "已是最新";
++"addons.select.one" = "選取這個插件";
++"addons.select.on" = "已選取";
++"addons.select.off" = "未選取";
++"addons.select.all" = "全選";
++"addons.select.clear" = "清除";
++"addons.select.summary" = "已選取 %lu 個 · %lu 個可更新";
++"addons.select.updateSelected" = "更新選取項目";
++"addons.updateAll" = "全部更新";
++"addons.update.selectedTitle" = "要更新選取的插件嗎？";
++"addons.update.allTitle" = "要更新所有有新檔案的插件嗎？";
++"addons.update.confirm" = "以下套件會被取代：
++• %@";
++"addons.update.none" = "沒有可更新的項目。";
++"addons.update.partialFailure" = "有 %lu 個套件無法更新，其他已更新。";
++"addons.update.working" = "正在更新 %@…";
++"addons.update.workingMany" = "更新中…";
++"addons.update.noProvider" = "這個套件沒有 CurseForge 身分，無法從提供者更新。";
++"addons.installedUnverified" = "已安裝 %@。它的 TOC 沒有宣告永恆版的介面版本，所以標示為未驗證。已安裝且可以使用。";
++"addons.state.pinnedShort" = "已鎖定版本";
++"addons.state.notVerifiedForForever" = "未確認支援永恆版";
++"addons.manage.note" = "只能變更這個受管理的套件。原有的資料夾不會被動到。";
++"addons.manage.disabledNote" = "這個套件存放在私人位置，《魔獸世界》看不到它。";
++"addons.manage.owned" = "這個套件是 WolkaraForever 安裝的。「停用」會把它的資料夾移出遊戲，直到你還原為止；「移除」會在詢問後刪除它安裝的檔案。";
++"addons.manage.found" = "這個資料夾原本就在遊戲的 AddOns 資料夾裡。「停用」和「鎖定」只適用於 WolkaraForever 安裝的套件；「移除」會在詢問後刪除這個資料夾。";
++"addons.remove.title" = "要移除 %@ 嗎？";
++"addons.remove.messageOwned" = "WolkaraForever 為這個套件安裝的檔案會從遊戲中刪除。其他插件、設定和遊戲檔案不受影響。";
++"addons.remove.messageFound" = "這個資料夾會從遊戲的 AddOns 資料夾刪除。它的設定和 SavedVariables 不受影響。";
++"addons.remove.now" = "從裝置移除";
++"addons.pin" = "鎖定這個版本";
++"addons.unpin" = "重新允許更新";
++"addons.remove" = "從裝置移除";
++"addons.action.manage" = "管理";
++"addons.manage.unmanaged" = "這個原有的插件會從這台裝置移除。";
++/* ---- Voice and dictation ---- */
++"voice.title" = "按鍵／控制器按鈕設定";
++"voice.test.title" = "測試語音";
++"voice.intro" = "這裡的功能都不會自動開始。在開啟這個開關並設定按鈕之前，麥克風不會開啟，控制器的行為也不會改變。";
++"voice.heading.voice" = "語音";
++"voice.enabled" = "用按鈕說話";
++"voice.enabled.on" = "開啟。下方的按鈕套用於 %@。";
++"voice.enabled.on.none" = "開啟。請連接控制器並設定按鈕。";
++"voice.enabled.off" = "關閉。不會開啟麥克風，也不影響任何控制器。";
++"voice.heading.button" = "按鈕";
++"voice.map" = "設定按鈕…";
++"voice.mapping.hint" = "點「設定」，然後按下你要使用的按鈕。";
++"voice.mapping.collision" = "你設定的按鈕仍會傳給遊戲。請選一個遊戲操作沒用到的按鈕。";
++"voice.takeButton" = "不讓遊戲收到這個按鍵";
++"voice.takeButton.note" = "開啟時，你設定給聽寫的鍵盤按鍵完全不會傳給遊戲。控制器按鈕無法這樣攔截，因為 iOS 告訴我們的手把按鍵格式無法對應到遊戲自己的輸入，所以手把請選遊戲沒用到的按鈕。";
++"voice.heading.mode" = "模式";
++"voice.mode.hold" = "按住說話";
++"voice.mode.toggle" = "按一下開始、再按一下停止";
++"voice.mode.note" = "「按住說話」需要按下和放開都會傳過來的按鈕。Apple 自己保留的按鈕（例如分享鍵）只能用「按一下開始、再按一下停止」。";
++"voice.heading.after" = "轉成文字後";
++"voice.autoSubmit" = "立即送出";
++"voice.trailingSpace" = "在文字後加一個空格";
++"voice.heading.words" = "預期的詞彙";
++"voice.words.note" = "這些詞會影響辨識結果，讓名字照你想要的方式拼出來。";
++"voice.words.placeholder" = "名字、地點、遊戲用語，以逗號分隔";
++"voice.mapping.saved" = "已儲存。只要連接那個控制器就會套用，而且遊戲仍會收到該按鈕。";
++"voice.mapping.press" = "現在請按下你要使用的按鈕…";
++"voice.mapping.cleared" = "已清除。在重新設定按鈕前，不會開始聽寫。";
++"voice.mapping.nothing" = "沒有收到按鍵，所以沒有設定。請點「設定」再試一次。";
++"voice.mapping.notSet" = "未設定";
++"voice.mapping.device" = "%@ — %@";
++"voice.mapping.noController" = "%@ — 未連接控制器";
++"voice.test.note" = "按下你在「按鍵／按鈕設定」頁設定的按鈕。你說的話會顯示在下方，和遊戲收到的一模一樣；這裡不會輸入任何東西到遊戲。";
++"voice.test.nothingHeard" = "沒有聽到聲音（麥克風峰值 %.5f）。請靠近 iPad 一點再試一次。";
++"voice.test.heard.one" = "聽到 %lu 個字元。";
++"voice.test.heard.other" = "聽到 %lu 個字元。";
++"voice.test.return" = " 在遊戲中，接著會按 Return。";
++"voice.test.tapOnce" = "按一下開始，再按一下停止。";
++"voice.test.hold" = "說話時按住，說完放開。";
++"voice.test.off" = "語音已關閉，所以不會啟動。請在「按鍵／按鈕設定」開啟。";
++"voice.state.off" = "麥克風關閉";
++"voice.state.authorizing" = "等待權限中…";
++"voice.state.listening" = "聆聽中…";
++"voice.state.finalizing" = "正在處理聽到的內容…";
++"voice.language" = "語言";
++"voice.language.hint" = "選擇辨識時預期的語言。";
++"voice.language.system" = "系統";
++"voice.language.english" = "英文";
++"voice.language.german" = "德文";
++"voice.language.french" = "法文";
++"voice.language.spanish" = "西班牙文";
++"voice.language.unavailable" = "這台 iPad 無法辨識%@，所以這次改用系統語言。";
++"touchpad.title" = "控制器觸控板設定";
++"touchpad.intro" = "只有想用控制器的觸控板控制游標時才開啟。單指移動、雙指捲動，按下實體觸控板就是滑鼠按鍵。";
++"touchpad.heading.pointer" = "游標";
++"touchpad.enabled" = "把控制器觸控板當滑鼠";
++"touchpad.enabled.note" = "這個設定儲存在這台 iPad 上。關閉時會放開任何按住的滑鼠按鍵。";
++"touchpad.heading.speed" = "游標速度";
++"touchpad.speed.slow" = "慢";
++"touchpad.speed.normal" = "一般";
++"touchpad.speed.fast" = "快";
++"touchpad.speed.note" = "立即套用到下一次觸控板輸入，並儲存在這台 iPad 上。";
++"touchpad.heading.test" = "控制器觸控板測試";
++"touchpad.test.note" = "開啟游標後，觸碰控制器觸控板，確認 iPadOS 回報的即時座標。";
++"touchpad.test.off" = "開啟游標才能接收觸控板輸入。";
++"touchpad.test.waiting" = "等待控制器觸控板輸入…";
++"touchpad.test.receiving" = "正在接收觸控板輸入。";
++"touchpad.test.none" = "尚未回報任何座標。";
++"touchpad.test.coordinates" = "%lu 指 — x %.1f, y %.1f";
++"touchpad.test.clickDown" = "觸控板已按下。";
++"touchpad.test.clickUp" = "觸控板已放開。";
++"touchpad.test.reset" = "控制器已中斷連線，或游標已關閉。";
++"common.clear" = "清除";
++
++/* ---- The game's own files (Forever UI) ---- */
++"forever.error.configTooLarge" = "遊戲的設定檔異常地大。";
++"forever.error.configNotText" = "遊戲的設定檔不是可讀的文字。";
++"forever.error.configNotWritable" = "無法寫入遊戲設定。";
++"forever.error.noWorkingFolder" = "不知道遊戲的工作資料夾在哪裡。";
++"forever.error.workingFolderMissing" = "遊戲的工作資料夾不見了。";
++"forever.error.wtfOutside" = "遊戲的設定資料夾不在工作資料夾內。";
++"forever.error.wtfMissing" = "找不到遊戲的設定資料夾。請先啟動遊戲一次。";
++"forever.error.wtfCreate" = "無法建立遊戲的設定資料夾。";
++"forever.error.configOutside" = "遊戲設定不在工作資料夾內。";
++"forever.error.gamepadStore" = "無法儲存手把設定。";
++"forever.error.settingName" = "設定名稱格式不正確。";
++"forever.error.settingValue" = "設定值含有空格或引號。";
++"forever.error.settingStore" = "無法儲存設定。";
++"forever.error.unsupportedLanguage" = "不支援所選的遊戲語言。";
++"forever.error.unsupportedRegion" = "不支援所選的遊戲地區。";
++"forever.error.noBackupComponent" = "這個版本沒有備份元件。";
++"forever.error.backupComponent" = "這個版本無法使用備份元件。";
++
++"home.status.paused" = "檢查已暫停";
++"home.status.paused.detail" = "回到這個頁面時會繼續檢查。";
++"shell.repairRequired.title" = "遊戲檔案需要修復";
++"shell.repairRequired.status" = "《魔獸世界》回報遊戲檔案損毀。";
++"shell.repairRequired.message" = "《魔獸世界》因為安裝的資料損毀而無法啟動。「修復」會驗證遊戲檔案、只下載需要替換的部分，並保留你的設定和插件。\n\n回報的錯誤：%@";
++"shell.repairRequired.action" = "修復遊戲檔案";
++
++/* Add-on Hub: the three native tabs. */
++"addons.tab.myAddons" = "我的插件";
++"addons.tab.bundled" = "內建";
++"addons.tab.discover" = "探索";
++"addons.tab.browse" = "瀏覽";
++
++/* Add-on Hub: the acquisition route, shown as diagnostic detail only. */
++"addons.source.api" = "CurseForge API";
++"addons.source.browser" = "App 內瀏覽器";
++"addons.source.files" = "從「檔案」匯入";
++"addons.source.unmanaged" = "在裝置上找到";
++
++/* Add-on Hub: the one word a row says about its update. */
++"addons.update.upToDate" = "已是最新";
++"addons.update.available" = "有更新";
++"addons.update.checking" = "檢查中…";
++"addons.update.downloading" = "下載中…";
++"addons.update.needsBrowser" = "需要在瀏覽器確認";
++"addons.update.unlinked" = "未連結專案";
++"addons.update.unavailable" = "無法更新";
++"addons.update.failedRetry" = "檢查失敗，請重試";
++"addons.update.failedTerminal" = "檢查失敗";
++"addons.update.heldBack" = "暫不更新";
++"addons.update.notChecked" = "尚未檢查";
++"addons.update.cancelled" = "已取消";
++"addons.update.browserQueued" = "有 %lu 個套件需要在瀏覽器開啟專案頁面，這些項目上會註明。";
++
++/* Add-on Hub: actions. */
++"addons.action.open" = "開啟";
++"addons.action.link" = "連結";
++"addons.action.cancel" = "取消";
++
++/* Add-on Hub: My Add-ons controls. */
++"addons.myaddons.sort" = "插件排序";
++"addons.myaddons.sort.name" = "名稱";
++"addons.myaddons.sort.version" = "版本";
++"addons.myaddons.sort.update" = "更新狀態";
++"addons.myaddons.filter" = "篩選插件";
++"addons.myaddons.filter.all" = "全部";
++"addons.myaddons.filter.enabled" = "已啟用";
++"addons.myaddons.filter.disabled" = "已停用";
++"addons.myaddons.filter.updatable" = "可更新";
++"addons.myaddons.filter.unlinked" = "未連結";
++
++/* Add-on Hub: local groups. */
++"addons.group.create" = "建立群組";
++"addons.group.button" = "群組";
++"addons.group.message" = "群組只是整理你已有的插件，不會移動任何檔案。";
++"addons.group.placeholder" = "群組名稱";
++"addons.group.title" = "群組";
++"addons.group.none" = "還沒有群組。請先建立一個。";
++"addons.group.membership" = "選擇這個插件所屬的群組。";
++"addons.group.ungrouped" = "未分組";
++
++/* Add-on Hub: the detail sheet's activity line. */
++"addons.detail.route" = "來源：%@";
++"addons.detail.installed" = "安裝於 %@";
++"addons.detail.checked" = "上次檢查 %@";
++
++/* Add-on Hub: linking a package to its project. */
++"addons.link.title" = "連結專案";
++"addons.link.message" = "選擇這個插件對應的 CurseForge 專案。不會從名稱自動推測。";
++"addons.link.remove" = "取消連結專案";
++"addons.link.search" = "搜尋 CurseForge…";
++"addons.link.open" = "開啟專案頁面";
++"addons.link.choose" = "這個插件是哪個專案？";
++"addons.link.noResults" = "找不到相符的專案，沒有建立連結。";
++
++/* Add-on Hub: the in-app browser. */
++"addons.browser.title" = "CurseForge";
++"addons.browser.loading" = "正在載入專案頁面…";
++"addons.browser.downloading" = "正在下載檔案…";
++"addons.browser.offline" = "無法載入專案頁面。請檢查網路連線後再試一次。";
++"addons.browser.noPage" = "這個 App 沒有該插件的專案頁面。請先連結專案。";
++"addons.browser.untrusted" = "這個下載不是來自 CurseForge，已拒絕。";
++"addons.browser.failed" = "下載沒有完成，沒有安裝任何東西。";
++"addons.browser.cancelled" = "瀏覽器已關閉。";
++
++/* Add-on Hub: Discover. */
++"addons.discover.featured" = "精選";
++"addons.discover.latest" = "最新";
++"addons.discover.popular" = "熱門";
++"addons.discover.empty" = "這個遊戲版本沒有可探索的內容。";
++"addons.discover.hint" = "重新整理會再向 CurseForge 查詢。";
++
++/* ---- The Files import, explained before the picker opens ---- */
++"addons.import.explain.title" = "從「檔案」匯入插件";
++"addons.import.explain.message" = "選擇一個 ZIP，裡面包含一個附有 .toc 檔的插件資料夾。寫入前會先檢查壓縮檔的路徑、大小和每個檔案；檢查不通過的會被拒絕，不會動到遊戲。用這種方式匯入的插件會被記錄，之後可以在這個頁面更新、停用或移除。";
++"addons.import.explain.choose" = "選擇 ZIP…";
++
++/* ---- Diagnostics: one switch per development aid, each with what it records ---- */
++"addons.diagnostics.title" = "插件管理診斷";
++"addons.diagnostics.section.addons" = "插件管理";
++"addons.diagnostics.section.input" = "輸入";
++"addons.diagnostics.section.logs" = "記錄";
++"addons.diagnostics.events" = "記錄插件管理事件";
++"addons.diagnostics.events.footer" = "預設關閉。開啟時，插件管理會記錄執行了哪個動作、是否完成、失敗、取消或被拒絕、失敗類型和花費時間，以及提供者類型、套件識別碼和簡短的壓縮檔摘要。不記錄網址、檔案路徑、API 金鑰、cookie、網頁內容或壓縮檔內容。關閉時不會產生或寫入任何東西。記錄寫入 wolkaraforever.log（1 MB，保留一個舊檔），可在主畫面的「診斷與記錄」閱讀或分享。";
++"addons.diagnostics.input" = "輸入診斷";
++"addons.diagnostics.input.footer" = "讓控制器檢查工具在遊戲時記錄收到的輸入。預設關閉，設定會記在這台 iPad 上；關閉時檢查工具不會寫入任何東西。";
++"addons.diagnostics.logs.title" = "記錄檔";
++"addons.diagnostics.logs.footer" = "在主畫面開啟「診斷與記錄」即可閱讀或分享。App 的 Documents 資料夾裡有目前和上一個記錄檔。";
++
++/* ---- Chat Composer ---- */
++"chat.composer.state.opening" = "正在開啟聊天…";
++"chat.composer.state.listening" = "聆聽中…";
++"chat.composer.state.editing" = "編輯中";
++"chat.composer.state.ready" = "可以送出";
++"chat.composer.state.sending" = "送出中…";
++"chat.composer.state.cancelled" = "已取消";
++"chat.composer.action.send" = "送出";
++"chat.composer.action.cancel" = "取消";
++"chat.composer.action.cancel.hint" = "關閉編輯器，不送出任何內容。";
++"chat.composer.action.listen" = "用聽寫輸入";
++"chat.composer.action.stop" = "停止聽寫";
++"chat.composer.action.settings" = "聊天編輯器設定";
++"chat.composer.problem.notSent" = "訊息沒有送出。";
++"chat.composer.problem.nothingHeard" = "沒有聽到任何聲音。";
++"chat.composer.destination.hint" = "把這則訊息送到這個標籤指定的頻道。";
++"chat.composer.placeholder" = "輸入訊息 · 「送出」會把它打進聊天並關閉";
++"chat.composer.settings.title" = "聊天編輯器";
++"chat.composer.settings.message" = "送出方式：%@。頻道會在你送出的訊息前加上指令；這些是你自訂的，不是遊戲內建的。";
++"chat.composer.settings.mode.review" = "先確認再送出";
++"chat.composer.settings.mode.classic" = "傳統直接送出";
++"chat.composer.settings.useClassic" = "改用傳統直接送出";
++"chat.composer.settings.useReview" = "改用先確認再送出";
++"chat.composer.settings.add" = "新增頻道…";
++"chat.composer.settings.add.message" = "標籤的名稱和它送出的指令，例如 /say。";
++"chat.composer.settings.remove" = "移除 %@";
++"chat.composer.settings.save" = "儲存";
++"chat.composer.settings.done" = "完成";
++"chat.composer.destination.title" = "名稱";
++"chat.composer.destination.command" = "指令，例如 /say";
++
++/* ---- Experimental Battle.net Login ---- */
++"login.row" = "Battle.net 登入（實驗）：%@";
++"login.status.off" = "關閉";
++"login.status.on" = "開啟";
++"login.title" = "Battle.net 登入（實驗）";
++"login.explanation" = "實驗性相容功能，不是 WolkaraForever 的正常登入方式。你的密碼和驗證器只在 Battle.net 官方網站上使用；啟動器不保留啟動憑證，只有選擇「保持登入」時才會保留瀏覽器登入狀態。使用風險自負。";
++"login.enable" = "啟用實驗登入";
++"login.disable" = "停用實驗登入";
++"login.clear" = "清除登入資料";
++"login.enable.title" = "要啟用實驗登入嗎？";
++"login.enable.message" = "這個選用功能只在你按「開始遊戲」時，把一次性的登入結果交給永恆版。它可能隨時失效，也不能取代遊戲內的正常登入。使用風險自負。";
++"login.enable.confirm" = "我了解，啟用";
++"login.cleared.title" = "已清除登入資料";
++"login.cleared.message" = "已移除瀏覽器登入狀態（包括保持登入的狀態）、尚未使用的啟動憑證，以及儲存的密碼。";
++"login.failed" = "登入沒有完成。請取消後再試一次。";
++
++/* ---- Saved game password, experimental Battle.net login ---- */
++"login.status.onSaved" = "開啟 · 已儲存密碼";
++"login.savedPassword.signIn" = "用儲存的密碼登入";
++"login.savedPassword.forget" = "忘記儲存的密碼";
++"login.savedPassword.forgotten.title" = "已忘記儲存的密碼";
++"login.savedPassword.forgotten.message" = "已刪除存在這台裝置上的密碼。遊戲會再次要求輸入。";
++"login.savedPassword.save.title" = "要把遊戲密碼存在這台裝置上嗎？";
++"login.savedPassword.save.message" = "密碼會存在這台裝置的鑰匙圈，需要 Face ID 或密碼才能使用，不會離開這台裝置；點按鑰匙按鈕時會填入遊戲的密碼欄位。按住鑰匙按鈕可忘記密碼。";
++"login.savedPassword.save.placeholder" = "Battle.net 密碼";
++"login.savedPassword.save.confirm" = "儲存並登入";
++"login.savedPassword.forget.title" = "要忘記儲存的密碼嗎？";
++"login.savedPassword.forget.message" = "存在這台裝置上的密碼會被刪除。遊戲會再次要求輸入。";
++"login.savedPassword.forget.confirm" = "忘記";
++"login.savedPassword.failed.title" = "密碼沒有儲存";
++"login.savedPassword.failed" = "這台裝置沒有保存密碼：需要設定裝置密碼，而且這個版本需要鑰匙圈存取權限。登入仍已完成，但下次會再要求輸入密碼。";
++"login.stay.turnOn" = "保持登入";
++"login.stay.turnOff" = "不再保持登入";
++"login.stay.title" = "要保持登入嗎？";
++"login.stay.message" = "就像其他會記住登入狀態的 App 一樣：你的 Battle.net 登入狀態會保存在這台裝置上，所以按「開始遊戲」時不用開瀏覽器、也不用驗證器，直到 Battle.net 結束這個登入為止。每次開始遊戲都會先要求 Face ID 或裝置密碼，沒有通過就不會啟動遊戲。關閉這個選項、停用實驗登入或「清除登入資料」都會移除它。";
++"login.stay.confirm" = "保持登入";
++"login.stay.reason" = "登入 Battle.net 以開始遊戲。";
++"login.stay.off.title" = "已不再保持登入";
++"login.stay.off.message" = "已移除這台裝置上保存的 Battle.net 登入狀態。下次開始遊戲會開啟 Battle.net 登入頁面。";
++"touch.key.savedPassword" = "儲存的密碼";
++
++"touch.contract.missing" = "找不到觸控按鈕，所以點按只是一般點擊。請用插件管理安裝 TouchPlay，然後啟動遊戲並在「選單 › 儲存設定」存一次。";
++"touch.keyboard.password" = "密碼";
++"touch.keyboard.username" = "使用者名稱";
++"touch.keyboard.gamebox" = "遊戲文字框";
++"touch.keyboard.typePassword" = "輸入密碼";
++"touch.chat.say" = "說";
++"touch.chat.party" = "隊伍";
++"touch.chat.guild" = "公會";
++"touch.chat.whisper" = "密語";
++"touch.chat.yell" = "大喊";
++"touch.chat.send" = "送出";
++"touch.walkStick" = "移動搖桿";
++
++"home.launcher.interfaceMode.ipadtouch" = "iPad 觸控";
++"touch.fallback.title" = "已關閉 iPad 觸控";
++"touch.fallback.message" = "遊戲在 iPad 觸控模式下連續兩次意外關閉，所以 WolkaraForever 改回 iPadOS 模式。你可以在「介面模式」重新選擇 iPad 觸控。";
+diff --git a/wolkaraforever/Touch/AKHostLocalization.m b/wolkaraforever/Touch/AKHostLocalization.m
+index f86c816..8f57139 100644
+--- a/wolkaraforever/Touch/AKHostLocalization.m
++++ b/wolkaraforever/Touch/AKHostLocalization.m
+@@ -41,12 +41,19 @@ static NSString *AKStandaloneLanguageCode(void) {
+     NSString *stored = [NSUserDefaults.standardUserDefaults stringForKey:AKAppLanguageDefaultsKey];
+     if ([stored isEqual:@"de"]) return @"de";
+     if ([stored isEqual:@"fr"]) return @"fr";
++    if ([stored.lowercaseString isEqual:@"zh-hant"]) return @"zh-Hant";
+     if ([stored isEqual:@"en"]) return @"en";
+     for (NSString *identifier in NSLocale.preferredLanguages) {
+         NSString *primary = [[identifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"]
+             componentsSeparatedByString:@"-"].firstObject.lowercaseString;
+         if ([primary isEqual:@"de"]) return @"de";
+         if ([primary isEqual:@"fr"]) return @"fr";
++        if ([primary isEqual:@"zh"]) {
++            NSString *lower = [identifier stringByReplacingOccurrencesOfString:@"_" withString:@"-"].lowercaseString;
++            if ([lower containsString:@"-hant"] || [lower hasSuffix:@"-tw"] || [lower hasSuffix:@"-hk"] ||
++                [lower hasSuffix:@"-mo"]) return @"zh-Hant";
++            continue;
++        }
+         if ([primary isEqual:@"en"]) return @"en";
+     }
+     return @"en";
+diff --git a/wolkaraforever/WoW/WoWViewController.m b/wolkaraforever/WoW/WoWViewController.m
+index f440d32..0fdb46f 100644
+--- a/wolkaraforever/WoW/WoWViewController.m
++++ b/wolkaraforever/WoW/WoWViewController.m
+@@ -978,7 +978,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+ - (void)offerGermanGameLanguage {
+     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+     WKAppLanguage appLanguage=WKLocalization.shared.resolvedLanguage;
+-    NSString *gameLocale=appLanguage==WKAppLanguageGerman?@"deDE":appLanguage==WKAppLanguageFrench?@"frFR":nil;
++    NSString *gameLocale=appLanguage==WKAppLanguageGerman?@"deDE":appLanguage==WKAppLanguageFrench?@"frFR":
++        appLanguage==WKAppLanguageChineseTraditional?@"zhTW":nil;
+     if (!gameLocale) return;
+     if ([_locale isEqual:gameLocale]) return;
+     if ([defaults boolForKey:@"WolkaraForeverGameLanguageOfferShown"]) return;
+diff --git a/wolkaraforever/overlay.map b/wolkaraforever/overlay.map
+index d7f0f9f..2c6b2ea 100644
+--- a/wolkaraforever/overlay.map
++++ b/wolkaraforever/overlay.map
+@@ -46,6 +46,7 @@ wolkaraforever/Shell/artwork/wolkaraforever-logo.png artwork/wolkaraforever/wolk
+ wolkaraforever/Shell/de.lproj/Localizable.strings launcher/App/de.lproj/Localizable.strings add
+ wolkaraforever/Shell/en.lproj/Localizable.strings launcher/App/en.lproj/Localizable.strings add
+ wolkaraforever/Shell/fr.lproj/Localizable.strings launcher/App/fr.lproj/Localizable.strings add
++wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings launcher/App/zh-Hant.lproj/Localizable.strings add
+ wolkaraforever/Shell/main.m launcher/App/main.m replace
+ wolkaraforever/Shell/tests/test_background_pacing.m tests/test_background_pacing.m add
+ wolkaraforever/Shell/tests/test_execution_mode.m tests/test_execution_mode.m replace
+diff --git a/wolkaraforever/tools/check_localization.py b/wolkaraforever/tools/check_localization.py
+index cf9fccf..d3623df 100755
+--- a/wolkaraforever/tools/check_localization.py
++++ b/wolkaraforever/tools/check_localization.py
+@@ -31,6 +31,7 @@ TABLES = {
+     "en": ROOT / "wolkaraforever/Shell/en.lproj/Localizable.strings",
+     "de": ROOT / "wolkaraforever/Shell/de.lproj/Localizable.strings",
+     "fr": ROOT / "wolkaraforever/Shell/fr.lproj/Localizable.strings",
++    "zh-Hant": ROOT / "wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings",
+ }
+ # Where product code lives.  platform/ is upstream's and is checked byte-for-byte by
+ # check_layers.sh; the tables are ours alone.
+-- 
+2.43.0
+

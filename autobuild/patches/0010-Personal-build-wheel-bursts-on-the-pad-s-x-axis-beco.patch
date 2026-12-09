@@ -1,0 +1,170 @@
+From e09ebca764e5d751dd1791fb15dac1e71c6237ef Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:10:44 +0800
+Subject: [PATCH 10/13] Personal build: wheel bursts on the pad's x axis become
+ vertical lines; hardware typing keeps the input method's candidates in any
+ draft
+
+iPadOS reports a mouse wheel as a smoothed stream on GCMouse's scroll x axis
+(y stays 0), so the game never got a vertical delta. Each burst now posts whole
+deltaY lines and nothing horizontal. The NSEvent precise-scrolling override is
+dropped again.
+
+The layer's own keys (a custom inputView) hid the input method's candidate bar
+when the draft was opened from the toolbar; with a hardware keyboard attached
+they stay hidden. Shift's English switch works in every draft. Return, draft
+presses and marked text are logged to tell the paths apart.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Touch/TouchControls.m          | 28 ++++++++++---
+ .../0100-hardware-return-opens-composer.patch | 42 +++++++++----------
+ 2 files changed, 43 insertions(+), 27 deletions(-)
+
+diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
+index 625eed2..c6c0161 100644
+--- a/wolkaraforever/Touch/TouchControls.m
++++ b/wolkaraforever/Touch/TouchControls.m
+@@ -305,6 +305,8 @@ static NSString *TKASCIIForUsage(UIKeyboardHIDUsage usage, BOOL shift, BOOL caps
+         return;
+     }
+     _didSubmitDraft = NO;
++    static unsigned tkChangeLogged;
++    if (tkChangeLogged < 40) { tkChangeLogged++; AKLog(@"draft changed length=%lu marked=%d", (unsigned long)self.text.length, self.markedTextRange != nil); }
+     [self.inputOwner draftEditorChanged:self.text];
+     [self.inputOwner updateDraftButtons];
+ }
+@@ -418,11 +420,13 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+ // other key (and every key in input-method mode) takes UIKit's path, where Zhuyin composes and
+ // offers its candidates. A Shift pressed and released alone switches between the two.
+ - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+-    if (!self.inputOwner.hardwareChat) { [super pressesBegan:presses withEvent:event]; return; }
++    if (!TKHardwareReturnComposerEnabled()) { [super pressesBegan:presses withEvent:event]; return; }
+     NSMutableSet<UIPress *> *rest = [NSMutableSet set];
+     for (UIPress *press in presses) {
+         UIKey *key = press.key;
+         if (!key) { [rest addObject:press]; continue; }
++        static unsigned tkPressLogged;
++        if (tkPressLogged < 12) { tkPressLogged++; AKLog(@"draft hardware press usage=%ld english=%d marked=%d hardwareChat=%d", (long)key.keyCode, _tkEnglish, self.markedTextRange != nil, self.inputOwner.hardwareChat); }
+         if (TKIsShift(key.keyCode)) {
+             _tkShiftAlone = YES;
+             _tkShiftDownAt = press.timestamp;
+@@ -454,7 +458,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+     return rest;
+ }
+ - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
+-    if (self.inputOwner.hardwareChat) {
++    if (TKHardwareReturnComposerEnabled()) {
+         for (UIPress *press in presses) {
+             if (!press.key || !TKIsShift(press.key.keyCode)) continue;
+             if (_tkShiftAlone && press.timestamp - _tkShiftDownAt < 0.6 && !self.markedTextRange) {
+@@ -1412,6 +1416,12 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+         if (!controls->_keyboardInput.isFirstResponder) return;
+         BOOL hardware = hardwareKeyboardAttached();
+         if (!late) AKLog(@"hardware keyboard %@", hardware ? @"attached" : @"absent");
++        // Personal build: the layer's keys replace iPadOS's keyboard, and with it the input
++        // method's candidate bar; a hardware keyboard types (and picks candidates) without them.
++        if (hardware && TKHardwareReturnComposerEnabled()) {
++            AKLog(@"hardware keyboard typing: the layer's own keys stay hidden so the input method keeps its candidates");
++            return;
++        }
+         if (!controls->_systemKeyboardSeen) {
+             if (!hardware && !late) {
+                 AKLog(@"software keyboard not up yet and no hardware keyboard: waiting for it");
+@@ -1429,14 +1439,20 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+ - (BOOL)keyboardRequested { return _keyboardRequested; }
+ - (BOOL)hardwareChat { return _hardwareChat; }
+ - (BOOL)takeHardwareReturn {
+-    if (!TKHardwareReturnComposerEnabled() || !hardwareKeyboardAttached()) return NO;
++    if (!TKHardwareReturnComposerEnabled() || !hardwareKeyboardAttached()) {
++        AKLog(@"hardware Return to the game: setting=%d keyboard=%d", TKHardwareReturnComposerEnabled(), hardwareKeyboardAttached());
++        return NO;
++    }
+     // The game's own fields keep their Return: a password box, the login's account box, and anything
+     // already typing through the controls.
+-    if (self.keyboardVisible || _protectedField || _secureOn || [self typingIntoLoginAccountBox]) return NO;
+-    if (!self.composerInReviewMode) return NO;
++    if (self.keyboardVisible || _protectedField || _secureOn || [self typingIntoLoginAccountBox]) {
++        AKLog(@"hardware Return to the game: keyboardVisible=%d protected=%d secure=%d loginBox=%d", self.keyboardVisible, _protectedField, _secureOn, [self typingIntoLoginAccountBox]);
++        return NO;
++    }
++    if (!self.composerInReviewMode) { AKLog(@"hardware Return to the game: the Composer is not in review mode"); return NO; }
+     switch (AKChatComposer.shared.state) {
+         case AKChatComposerStateIdle: case AKChatComposerStateCancelled: case AKChatComposerStateFailed: break;
+-        default: return NO;
++        default: AKLog(@"hardware Return to the game: Composer state=%ld", (long)AKChatComposer.shared.state); return NO;
+     }
+     [self cancelTouches];
+     _hardwareChat = YES;
+diff --git a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+index ef5a1dd..d763c35 100644
+--- a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
++++ b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+@@ -1,29 +1,39 @@
+ diff --git a/translation/AppKit/AppKit.m b/translation/AppKit/AppKit.m
+-index dd8166c..ea6ede4 100644
+ --- a/translation/AppKit/AppKit.m
+ +++ b/translation/AppKit/AppKit.m
+-@@ -860,11 +860,19 @@ static NSEventModifierFlags AKFlagsWithoutKey(NSEventModifierFlags flags, UIKeyb
++@@ -860,11 +860,30 @@
+          (void)pad;AKHostView *view=weakSelf;if(!view || !view.window.isKeyWindow)return;
+          if(view->_controllerTouchpadActive)return;
+          if([view ak_consumeBatterySaverInput:@"mouse"])return;
+-+        // Personal build: a wheel's report is a notch, but its size is the device's (and a
+-+        // return to rest arrives as 0, 0). The game reads non-precise deltas as lines, so a
+-+        // fraction of a line did nothing: each notch is posted as one whole line, rests are dropped.
+++        // Personal build: on iPadOS a mouse wheel arrives as a smoothed stream on the pad's x axis
+++        // (y stays 0): a notch is a burst of growing values (0.02, 14, 69 ... 340) ending in a 0.
+++        // The game reads non-precise deltas as lines and only zooms or scrolls on deltaY, so a
+++        // burst becomes whole vertical lines: one at once, then one per TKWheelStep of travel.
+++        // Nothing goes on deltaX, so no horizontal scroll reaches the game.
+++        static const float TKWheelStep = 160;
+++        static float tkWheelTravel; static int tkWheelLines; static BOOL tkWheelBurst;
+ +        static unsigned tkScrollLogged;
+-+        if (tkScrollLogged < 24) { tkScrollLogged++; AKLog(@"mouse wheel raw x=%.3f y=%.3f", x, y); }
+-+        if (x == 0 && y == 0) return;
+-+        float lx = x == 0 ? 0 : (fabsf(x) < 1 ? copysignf(1, x) : roundf(x));
+-+        float ly = y == 0 ? 0 : (fabsf(y) < 1 ? copysignf(1, y) : roundf(y));
+++        float v = y != 0 ? y : x;
+++        if (fabsf(v) < 0.01f) {
+++            if (tkWheelBurst && tkScrollLogged < 60) { tkScrollLogged++; AKLog(@"mouse wheel burst travel=%.0f lines=%d", tkWheelTravel, tkWheelLines); }
+++            tkWheelBurst = NO; tkWheelTravel = 0; tkWheelLines = 0;
+++            return;
+++        }
+++        if (tkWheelBurst && (v > 0) != (tkWheelTravel > 0)) { tkWheelTravel = 0; tkWheelLines = 0; }
+++        tkWheelBurst = YES; tkWheelTravel += v;
+++        int due = 1 + (int)(fabsf(tkWheelTravel) / TKWheelStep);
+++        if (due <= tkWheelLines) return;
+++        float lines = copysignf(due - tkWheelLines, v); tkWheelLines = due;
+          NSEvent *event=[NSEvent new];event.window=view.nsWindow;event.type=NSEventTypeScrollWheel;
+          event.locationInWindow=view.nsWindow.ak_mouseLocation;event.modifierFlags=view->_mods;
+          // GCMouse reports the device's own direction. AppKit's deltas follow
+          // natural scrolling, the default on the iPad as on the Mac.
+ -        event.deltaX=event.scrollingDeltaX=-x;event.deltaY=event.scrollingDeltaY=-y;
+-+        event.deltaX=event.scrollingDeltaX=-lx;event.deltaY=event.scrollingDeltaY=-ly;
+++        event.deltaX=event.scrollingDeltaX=0;event.deltaY=event.scrollingDeltaY=-lines;
+          event.timestamp=NSProcessInfo.processInfo.systemUptime;[NSApp postEvent:event atStart:NO];
+      };
+      AKLog(@"raw mouse input installed");
+-@@ -1294,9 +1302,38 @@ static BOOL AKIsFinger(NSSet<UITouch *> *t) { return t.anyObject.type == UITouch
++@@ -1294,9 +1313,38 @@
+          [NSApp postEvent:e atStart:NO];
+      }
+  }
+@@ -65,13 +75,3 @@ index dd8166c..ea6ede4 100644
+  @end
+  
+  @interface AKHostViewController : UIViewController
+-@@ -1756,3 +1793,9 @@ int NSApplicationMain(int argc, const char *argv[]) {
+-     [[NSApplication sharedApplication] run];
+-     return 0;
+- }
+-+
+-+// Personal build: the game asks every scroll event this (it was an unimplemented stub, logged
+-+// once). Wheel notches and the touch paths post whole lines, so no event here is a pixel delta.
+-+@implementation NSEvent (TKScrollPrecision)
+-+- (BOOL)hasPreciseScrollingDeltas { return NO; }
+-+@end
+-- 
+2.43.0
+

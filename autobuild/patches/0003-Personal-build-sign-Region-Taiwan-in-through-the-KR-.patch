@@ -1,0 +1,27 @@
+From e820a8c623550668e7d39f5da6d9f9a9f08d2796 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 13:42:46 +0800
+Subject: [PATCH 03/13] Personal build: sign Region Taiwan in through the KR
+ Battle.net login
+
+---
+ wolkaraforever/WoW/BattleNetBrowser.m | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/wolkaraforever/WoW/BattleNetBrowser.m b/wolkaraforever/WoW/BattleNetBrowser.m
+index ebe251f..f57888e 100644
+--- a/wolkaraforever/WoW/BattleNetBrowser.m
++++ b/wolkaraforever/WoW/BattleNetBrowser.m
+@@ -79,6 +79,9 @@ static NSString *const KeptStoreIdentifier=@"471E22A7-3C7E-46B1-BEDF-31410666123
+ - (instancetype)initWithRegion:(NSString *)region locale:(NSString *)locale silent:(BOOL)silent {
+     if ((self=[super init])) {
+         _region=[region.lowercaseString copy];
++        // Personal build: Taiwan accounts sign in through the KR login servers (TW.actual
++        // closes the socket, BLZ51901016), while Region Taiwan keeps the fast TW CDN list.
++        if ([_region isEqualToString:@"tw"]) _region=@"kr";
+         _locale=[locale copy];
+         _silent=silent;
+     }
+-- 
+2.43.0
+

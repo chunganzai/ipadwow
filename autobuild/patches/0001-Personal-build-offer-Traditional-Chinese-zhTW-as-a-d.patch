@@ -1,0 +1,124 @@
+From 408f939868a4f80ededd262f46d5738e65482214 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 12:38:20 +0800
+Subject: [PATCH 01/13] Personal build: offer Traditional Chinese (zhTW) as a
+ download language
+
+Rebased onto v1.0.24, which added zhCN: zhTW sits next to it, and a
+zh-Hant/TW/HK/MO device language now defaults to zhTW instead of zhCN.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Shell/WolkaraForeverConfig.m       |  2 +-
+ wolkaraforever/Shell/de.lproj/Localizable.strings |  1 +
+ wolkaraforever/Shell/en.lproj/Localizable.strings |  1 +
+ wolkaraforever/Shell/fr.lproj/Localizable.strings |  1 +
+ wolkaraforever/WoW/WoWViewController.m            | 15 ++++++++++-----
+ 5 files changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/wolkaraforever/Shell/WolkaraForeverConfig.m b/wolkaraforever/Shell/WolkaraForeverConfig.m
+index 8febc58..271da7e 100644
+--- a/wolkaraforever/Shell/WolkaraForeverConfig.m
++++ b/wolkaraforever/Shell/WolkaraForeverConfig.m
+@@ -105,7 +105,7 @@ static NSDictionary<NSString *, NSDictionary *> *TKWolkaraForeverConfigSchema(vo
+             // deDE belongs in this list: it was selectable and persisted to the defaults
+             // database long before this schema knew it, so the game's German setting was
+             // being refused on export and silently dropped on import.
+-            @"WoWLocale": @{@"kind": @"enum", @"values": @[@"enUS", @"frFR", @"esES", @"deDE"]},
++            @"WoWLocale": @{@"kind": @"enum", @"values": @[@"enUS", @"frFR", @"esES", @"deDE", @"zhTW"]},
+             @"WolkaraForeverAppLanguage": @{@"kind": @"enum", @"values": @[@"en", @"de", @"fr", @"system"]},
+             @"WolkaraForeverGameLanguageOfferShown": @{@"kind": @"bool"},
+             @"AKVoiceEnabled": @{@"kind": @"bool"},
+diff --git a/wolkaraforever/Shell/de.lproj/Localizable.strings b/wolkaraforever/Shell/de.lproj/Localizable.strings
+index d015339..355791e 100644
+--- a/wolkaraforever/Shell/de.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/de.lproj/Localizable.strings
+@@ -207,6 +207,7 @@
+ "locale.esES" = "Spanisch";
+ "locale.deDE" = "Deutsch";
+ "locale.zhCN" = "Vereinfachtes Chinesisch";
++"locale.zhTW" = "Traditionelles Chinesisch";
+ 
+ "home.settings.title" = "Einstellungen";
+ "home.settings.message" = "Aktualisierungen werden automatisch installiert, solange diese App geöffnet ist. Einstellungen und Add-ons bleiben erhalten. Die Startvorbereitung ist vom Herunterladen der Aktualisierungen getrennt.";
+diff --git a/wolkaraforever/Shell/en.lproj/Localizable.strings b/wolkaraforever/Shell/en.lproj/Localizable.strings
+index 3f3bc53..db9ac35 100644
+--- a/wolkaraforever/Shell/en.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/en.lproj/Localizable.strings
+@@ -209,6 +209,7 @@
+ "locale.esES" = "Spanish";
+ "locale.deDE" = "German";
+ "locale.zhCN" = "Simplified Chinese";
++"locale.zhTW" = "Traditional Chinese";
+ 
+ "home.settings.title" = "Settings";
+ "home.settings.message" = "Updates install automatically while this app is open. Settings and addons are preserved. Startup preparation is separate from downloading updates.";
+diff --git a/wolkaraforever/Shell/fr.lproj/Localizable.strings b/wolkaraforever/Shell/fr.lproj/Localizable.strings
+index 58f9c80..8959438 100644
+--- a/wolkaraforever/Shell/fr.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/fr.lproj/Localizable.strings
+@@ -209,6 +209,7 @@
+ "locale.esES" = "Espagnol";
+ "locale.deDE" = "Allemand";
+ "locale.zhCN" = "Chinois simplifié";
++"locale.zhTW" = "Chinois traditionnel";
+ 
+ "home.settings.title" = "Réglages";
+ "home.settings.message" = "Les mises à jour s’installent automatiquement tant que l’app est ouverte. Vos réglages et vos addons sont conservés. La préparation au démarrage est distincte du téléchargement des mises à jour.";
+diff --git a/wolkaraforever/WoW/WoWViewController.m b/wolkaraforever/WoW/WoWViewController.m
+index fd7465f..f440d32 100644
+--- a/wolkaraforever/WoW/WoWViewController.m
++++ b/wolkaraforever/WoW/WoWViewController.m
+@@ -45,7 +45,7 @@ static UIColor *Muted(void) { return [UIColor colorWithRed:0.66 green:0.72 blue:
+ // is the same row in the same language.
+ static NSString *TKWoWLocaleName(NSString *locale) {
+     static NSArray<NSString *> *known; static dispatch_once_t once;
+-    dispatch_once(&once, ^{ known = @[@"enUS", @"frFR", @"esES", @"deDE", @"zhCN"]; });
++    dispatch_once(&once, ^{ known = @[@"enUS", @"frFR", @"esES", @"deDE", @"zhCN", @"zhTW"]; });
+     return WKLocalized([@"locale." stringByAppendingString:[known containsObject:locale] ? locale : @"enUS"]);
+ }
+ // No saved choice yet: start from the language the installed game is already in (a copy
+@@ -53,7 +53,7 @@ static NSString *TKWoWLocaleName(NSString *locale) {
+ // English. Starting from English would make the first check plan an English download
+ // over a French or German installation.
+ static NSString *TKWoWDefaultLocale(NSDictionary *product) {
+-    NSArray<NSString *> *supported=@[@"enUS", @"frFR", @"esES", @"deDE", @"zhCN"];
++    NSArray<NSString *> *supported=@[@"enUS", @"frFR", @"esES", @"deDE", @"zhCN", @"zhTW"];
+     NSString *documents=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+     NSString *folder=[product[@"folder"] isKindOfClass:NSString.class] ? product[@"folder"] : nil;
+     if (documents.length && folder.length) {
+@@ -73,7 +73,12 @@ static NSString *TKWoWDefaultLocale(NSDictionary *product) {
+         if ([primary isEqual:@"fr"]) return @"frFR";
+         if ([primary isEqual:@"de"]) return @"deDE";
+         if ([primary isEqual:@"es"]) return @"esES";
+-        if ([primary isEqual:@"zh"]) return @"zhCN";
++        if ([primary isEqual:@"zh"]) {
++            NSString *lower=identifier.lowercaseString;
++            if ([lower containsString:@"hant"] || [lower hasSuffix:@"-tw"] || [lower hasSuffix:@"_tw"] ||
++                [lower hasSuffix:@"-hk"] || [lower hasSuffix:@"_hk"] || [lower hasSuffix:@"-mo"] || [lower hasSuffix:@"_mo"]) return @"zhTW";
++            return @"zhCN";
++        }
+         if ([primary isEqual:@"en"]) return @"enUS";
+     }
+     return @"enUS";
+@@ -305,7 +310,7 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+     _region=[defaults stringForKey:@"WoWRegion"]?:@"eu";
+     if (![@[@"eu",@"us",@"kr",@"tw",@"cn"] containsObject:_region]) _region=@"eu";
+     _locale=[defaults stringForKey:@"WoWLocale"]?:TKWoWDefaultLocale(_product);
+-    if (![@[@"enUS",@"frFR",@"esES",@"deDE"] containsObject:_locale]) _locale=@"enUS";
++    if (![@[@"enUS",@"frFR",@"esES",@"deDE",@"zhTW"] containsObject:_locale]) _locale=@"enUS";
+     return self;
+ }
+ - (UIButton *)button:(NSString *)identifier action:(SEL)action {
+@@ -1339,7 +1344,7 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+ }
+ - (void)choosePreference:(BOOL)region {
+     UIAlertController *sheet=[UIAlertController alertControllerWithTitle:region?WKLocalized(@"home.preferences.region"):WKLocalized(@"home.preferences.downloadLanguage") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+-    NSArray *values=region?@[@"eu",@"us",@"kr",@"tw",@"cn"]:@[@"enUS",@"frFR",@"esES",@"deDE",@"zhCN"];
++    NSArray *values=region?@[@"eu",@"us",@"kr",@"tw",@"cn"]:@[@"enUS",@"frFR",@"esES",@"deDE",@"zhCN",@"zhTW"];
+     for (NSString *value in values) [sheet addAction:[UIAlertAction actionWithTitle:region?TKWoWRegionName(value):TKWoWLocaleName(value) style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+         (void)action;
+         if (region) [self setGameRegion:value];
+-- 
+2.43.0
+

@@ -1,0 +1,267 @@
+From 319d8b674fb917c94fae8321a62147dd433b80f3 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 17:42:03 +0800
+Subject: [PATCH 09/13] Personal build: hardware keys reach the draft's input
+ method; Shift switches English; mouse wheel notches are whole lines
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Shell/de.lproj/Localizable.strings        |   2 +
+ .../Shell/en.lproj/Localizable.strings        |   2 +
+ .../Shell/fr.lproj/Localizable.strings        |   2 +
+ .../Shell/zh-Hant.lproj/Localizable.strings   |   2 +
+ wolkaraforever/Touch/TouchControls.m          | 105 ++++++++++++++++++
+ .../0100-hardware-return-opens-composer.patch |  45 +++++++-
+ 6 files changed, 153 insertions(+), 5 deletions(-)
+
+diff --git a/wolkaraforever/Shell/de.lproj/Localizable.strings b/wolkaraforever/Shell/de.lproj/Localizable.strings
+index 65600ab..56bbdfd 100644
+--- a/wolkaraforever/Shell/de.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/de.lproj/Localizable.strings
+@@ -889,6 +889,8 @@
+ "chat.composer.settings.done" = "Fertig";
+ "chat.composer.settings.hardwareReturn.toGame" = "Hardwaretastatur: Eingabetaste direkt an das Spiel";
+ "chat.composer.settings.hardwareReturn.toComposer" = "Hardwaretastatur: Eingabetaste öffnet diese Karte (Eingabemethode mit Kandidaten)";
++"chat.composer.hardware.english" = "Englisch (Umschalt: Eingabemethode)";
++"chat.composer.hardware.inputMethod" = "Eingabemethode (Umschalt: Englisch)";
+ "chat.composer.destination.title" = "Bezeichnung";
+ "chat.composer.destination.command" = "Befehl, zum Beispiel /say";
+ 
+diff --git a/wolkaraforever/Shell/en.lproj/Localizable.strings b/wolkaraforever/Shell/en.lproj/Localizable.strings
+index c262201..ad0c241 100644
+--- a/wolkaraforever/Shell/en.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/en.lproj/Localizable.strings
+@@ -892,6 +892,8 @@
+ "chat.composer.settings.done" = "Done";
+ "chat.composer.settings.hardwareReturn.toGame" = "Hardware keyboard: Return goes straight to the game";
+ "chat.composer.settings.hardwareReturn.toComposer" = "Hardware keyboard: Return opens this card (input method candidates)";
++"chat.composer.hardware.english" = "English (Shift: input method)";
++"chat.composer.hardware.inputMethod" = "Input method (Shift: English)";
+ "chat.composer.destination.title" = "Name";
+ "chat.composer.destination.command" = "Command, for example /say";
+ 
+diff --git a/wolkaraforever/Shell/fr.lproj/Localizable.strings b/wolkaraforever/Shell/fr.lproj/Localizable.strings
+index d995f62..0359485 100644
+--- a/wolkaraforever/Shell/fr.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/fr.lproj/Localizable.strings
+@@ -893,6 +893,8 @@
+ "chat.composer.settings.done" = "Terminé";
+ "chat.composer.settings.hardwareReturn.toGame" = "Clavier physique : Entrée va directement au jeu";
+ "chat.composer.settings.hardwareReturn.toComposer" = "Clavier physique : Entrée ouvre cette carte (candidats de la méthode de saisie)";
++"chat.composer.hardware.english" = "Anglais (Maj : méthode de saisie)";
++"chat.composer.hardware.inputMethod" = "Méthode de saisie (Maj : anglais)";
+ "chat.composer.destination.title" = "Nom";
+ "chat.composer.destination.command" = "Commande, par exemple /say";
+ 
+diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
+index 4477bae..eaac7e7 100644
+--- a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
++++ b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
+@@ -887,6 +887,8 @@
+ "chat.composer.settings.done" = "完成";
+ "chat.composer.settings.hardwareReturn.toGame" = "外接鍵盤：Enter 改回直接交給遊戲";
+ "chat.composer.settings.hardwareReturn.toComposer" = "外接鍵盤：Enter 改為開啟這張輸入卡（可注音選字）";
++"chat.composer.hardware.english" = "英文（按 Shift 切回輸入法）";
++"chat.composer.hardware.inputMethod" = "輸入法（按 Shift 切換英文）";
+ "chat.composer.destination.title" = "名稱";
+ "chat.composer.destination.command" = "指令，例如 /say";
+ 
+diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
+index 29ecfb7..625eed2 100644
+--- a/wolkaraforever/Touch/TouchControls.m
++++ b/wolkaraforever/Touch/TouchControls.m
+@@ -215,9 +215,46 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
+ - (void)discardDraft;
+ - (BOOL)canModifyDraft;
+ - (BOOL)canReplaceField;
++// Personal build: English typing on a hardware keyboard (one tap of Shift switches), so a player
++// whose iPadOS input method is Zhuyin can type a word in English without leaving it.
++@property (nonatomic, readonly) BOOL tkEnglish;
+ @end
+ 
++// Personal build: the US key under a HID usage, for English typing (letters, digits, punctuation,
++// space). Nil for any other key, which then takes its ordinary UIKit path.
++static NSString *TKASCIIForUsage(UIKeyboardHIDUsage usage, BOOL shift, BOOL caps) {
++    if (usage >= UIKeyboardHIDUsageKeyboardA && usage <= UIKeyboardHIDUsageKeyboardZ) {
++        unichar c = (unichar)('a' + (usage - UIKeyboardHIDUsageKeyboardA));
++        if (shift != caps) c = (unichar)(c - 'a' + 'A');
++        return [NSString stringWithCharacters:&c length:1];
++    }
++    if (usage >= UIKeyboardHIDUsageKeyboard1 && usage <= UIKeyboardHIDUsageKeyboard0) {
++        NSUInteger i = usage - UIKeyboardHIDUsageKeyboard1;
++        return [(shift ? @"!@#$%^&*()" : @"1234567890") substringWithRange:NSMakeRange(i, 1)];
++    }
++    switch (usage) {
++        case UIKeyboardHIDUsageKeyboardSpacebar: return @" ";
++        case UIKeyboardHIDUsageKeyboardHyphen: return shift ? @"_" : @"-";
++        case UIKeyboardHIDUsageKeyboardEqualSign: return shift ? @"+" : @"=";
++        case UIKeyboardHIDUsageKeyboardOpenBracket: return shift ? @"{" : @"[";
++        case UIKeyboardHIDUsageKeyboardCloseBracket: return shift ? @"}" : @"]";
++        case UIKeyboardHIDUsageKeyboardBackslash: return shift ? @"|" : @"\\";
++        case UIKeyboardHIDUsageKeyboardSemicolon: return shift ? @":" : @";";
++        case UIKeyboardHIDUsageKeyboardQuote: return shift ? @"\"" : @"'";
++        case UIKeyboardHIDUsageKeyboardGraveAccentAndTilde: return shift ? @"~" : @"`";
++        case UIKeyboardHIDUsageKeyboardComma: return shift ? @"<" : @",";
++        case UIKeyboardHIDUsageKeyboardPeriod: return shift ? @">" : @".";
++        case UIKeyboardHIDUsageKeyboardSlash: return shift ? @"?" : @"/";
++        default: return nil;
++    }
++}
++
+ @implementation AKKeyboardTextView {
++    // Personal build: English typing, a Shift pressed with nothing else since, and the presses
++    // this view typed itself (their releases are not UIKit's either).
++    BOOL _tkEnglish, _tkShiftAlone;
++    NSTimeInterval _tkShiftDownAt;
++    NSMutableSet<UIPress *> *_tkTyped;
+     NSMutableSet *_dictationPlaceholders;
+     BOOL _acceptingInput, _didSubmitDraft, _resignedForDictation;
+     // Whether UIKit is holding provisional (marked) text in this document. The marked text
+@@ -372,6 +409,70 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
+         if (input && input.inputOwner.keyboardRequested && !input.isFirstResponder) [input becomeFirstResponder];
+     }];
+ }
++- (BOOL)tkEnglish { return _tkEnglish; }
++static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
++    return usage == UIKeyboardHIDUsageKeyboardLeftShift || usage == UIKeyboardHIDUsageKeyboardRightShift;
++}
++// Personal build: a hardware keyboard typing into a draft its Return opened. In English, the
++// printable keys are typed here as US characters, so the input method never sees them; every
++// other key (and every key in input-method mode) takes UIKit's path, where Zhuyin composes and
++// offers its candidates. A Shift pressed and released alone switches between the two.
++- (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
++    if (!self.inputOwner.hardwareChat) { [super pressesBegan:presses withEvent:event]; return; }
++    NSMutableSet<UIPress *> *rest = [NSMutableSet set];
++    for (UIPress *press in presses) {
++        UIKey *key = press.key;
++        if (!key) { [rest addObject:press]; continue; }
++        if (TKIsShift(key.keyCode)) {
++            _tkShiftAlone = YES;
++            _tkShiftDownAt = press.timestamp;
++            [rest addObject:press];
++            continue;
++        }
++        _tkShiftAlone = NO;
++        UIKeyModifierFlags held = key.modifierFlags;
++        NSString *ascii = nil;
++        if (_tkEnglish && !self.markedTextRange &&
++            !(held & (UIKeyModifierCommand | UIKeyModifierControl | UIKeyModifierAlternate)))
++            ascii = TKASCIIForUsage(key.keyCode, (held & UIKeyModifierShift) != 0, (held & UIKeyModifierAlphaShift) != 0);
++        if (ascii) {
++            if (!_tkTyped) _tkTyped = [NSMutableSet set];
++            [_tkTyped addObject:press];
++            [self insertText:ascii];
++        } else {
++            [rest addObject:press];
++        }
++    }
++    if (rest.count) [super pressesBegan:rest withEvent:event];
++}
++- (NSSet<UIPress *> *)tk_releases:(NSSet<UIPress *> *)presses {
++    NSMutableSet<UIPress *> *rest = [NSMutableSet set];
++    for (UIPress *press in presses) {
++        if ([_tkTyped containsObject:press]) { [_tkTyped removeObject:press]; continue; }
++        [rest addObject:press];
++    }
++    return rest;
++}
++- (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
++    if (self.inputOwner.hardwareChat) {
++        for (UIPress *press in presses) {
++            if (!press.key || !TKIsShift(press.key.keyCode)) continue;
++            if (_tkShiftAlone && press.timestamp - _tkShiftDownAt < 0.6 && !self.markedTextRange) {
++                _tkEnglish = !_tkEnglish;
++                AKLog(@"hardware keyboard: Shift switched the draft to %@", _tkEnglish ? @"English" : @"the input method");
++                [self.inputOwner applyComposerState];
++            }
++            _tkShiftAlone = NO;
++        }
++    }
++    NSSet<UIPress *> *rest = [self tk_releases:presses];
++    if (rest.count) [super pressesEnded:rest withEvent:event];
++}
++- (void)pressesCancelled:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
++    _tkShiftAlone = NO;
++    NSSet<UIPress *> *rest = [self tk_releases:presses];
++    if (rest.count) [super pressesCancelled:rest withEvent:event];
++}
+ // Personal build: Escape on a hardware keyboard cancels a draft the keyboard's Return opened (and
+ // closes the game's chat). Not while the input method is composing: its own Escape comes first.
+ - (NSArray<UIKeyCommand *> *)keyCommands {
+@@ -2276,6 +2377,10 @@ static const unsigned short AKKeyF12 = 111;
+             break;
+     }
+     BOOL failed = composer.state == AKChatComposerStateFailed;
++    // Personal build: a hardware keyboard's draft says which way it types, and how to switch.
++    if (_hardwareChat && !failed && stateText.length)
++        stateText = [stateText stringByAppendingFormat:@" · %@", AKHostLocalized(_keyboardInput.tkEnglish
++            ? @"chat.composer.hardware.english" : @"chat.composer.hardware.inputMethod")];
+     _composerLabel.text = stateText;
+     _composerLabel.textColor = failed ? UIColor.systemOrangeColor : UIColor.lightGrayColor;
+     _composerLabel.isAccessibilityElement = YES;
+diff --git a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+index 44f5bdd..ef5a1dd 100644
+--- a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
++++ b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+@@ -1,8 +1,29 @@
+ diff --git a/translation/AppKit/AppKit.m b/translation/AppKit/AppKit.m
+-index dd8166c..06fd153 100644
++index dd8166c..ea6ede4 100644
+ --- a/translation/AppKit/AppKit.m
+ +++ b/translation/AppKit/AppKit.m
+-@@ -1294,9 +1294,34 @@ static BOOL AKIsFinger(NSSet<UITouch *> *t) { return t.anyObject.type == UITouch
++@@ -860,11 +860,19 @@ static NSEventModifierFlags AKFlagsWithoutKey(NSEventModifierFlags flags, UIKeyb
++         (void)pad;AKHostView *view=weakSelf;if(!view || !view.window.isKeyWindow)return;
++         if(view->_controllerTouchpadActive)return;
++         if([view ak_consumeBatterySaverInput:@"mouse"])return;
+++        // Personal build: a wheel's report is a notch, but its size is the device's (and a
+++        // return to rest arrives as 0, 0). The game reads non-precise deltas as lines, so a
+++        // fraction of a line did nothing: each notch is posted as one whole line, rests are dropped.
+++        static unsigned tkScrollLogged;
+++        if (tkScrollLogged < 24) { tkScrollLogged++; AKLog(@"mouse wheel raw x=%.3f y=%.3f", x, y); }
+++        if (x == 0 && y == 0) return;
+++        float lx = x == 0 ? 0 : (fabsf(x) < 1 ? copysignf(1, x) : roundf(x));
+++        float ly = y == 0 ? 0 : (fabsf(y) < 1 ? copysignf(1, y) : roundf(y));
++         NSEvent *event=[NSEvent new];event.window=view.nsWindow;event.type=NSEventTypeScrollWheel;
++         event.locationInWindow=view.nsWindow.ak_mouseLocation;event.modifierFlags=view->_mods;
++         // GCMouse reports the device's own direction. AppKit's deltas follow
++         // natural scrolling, the default on the iPad as on the Mac.
++-        event.deltaX=event.scrollingDeltaX=-x;event.deltaY=event.scrollingDeltaY=-y;
+++        event.deltaX=event.scrollingDeltaX=-lx;event.deltaY=event.scrollingDeltaY=-ly;
++         event.timestamp=NSProcessInfo.processInfo.systemUptime;[NSApp postEvent:event atStart:NO];
++     };
++     AKLog(@"raw mouse input installed");
++@@ -1294,9 +1302,38 @@ static BOOL AKIsFinger(NSSet<UITouch *> *t) { return t.anyObject.type == UITouch
+          [NSApp postEvent:e atStart:NO];
+      }
+  }
+@@ -34,9 +55,23 @@ index dd8166c..06fd153 100644
+ +    }
+ +    return kept ?: p;
+ +}
+-+- (void)pressesBegan:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { if ([self ak_consumeBatterySaverInput:@"key"]) return; [_batterySaver setHeld:YES reason:@"key"]; p = [self tk_offerHardwareReturn:p down:YES]; if (p.count) [self postKeys:p down:YES]; }
+-+- (void)pressesEnded:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { [_batterySaver setHeld:NO reason:@"key"]; p = [self tk_offerHardwareReturn:p down:NO]; if (p.count) [self postKeys:p down:NO]; }
+-+- (void)pressesCancelled:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { [_batterySaver setHeld:NO reason:@"key"]; p = [self tk_offerHardwareReturn:p down:NO]; if (p.count) [self postKeys:p down:NO]; }
+++// While the controls' text input has the keyboard (the draft, a password field), presses that
+++// reach this view came up the responder chain from it. They are not the game's: handing them on
+++// (super) is what lets UIKit's text input - and the input method's candidates - have them.
+++// Releases still go to the game too, so a key held when the draft opened is let go there.
+++- (void)pressesBegan:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { if ([self ak_consumeBatterySaverInput:@"key"]) return; if (_touchControls.keyboardVisible) { [super pressesBegan:p withEvent:e]; return; } [_batterySaver setHeld:YES reason:@"key"]; p = [self tk_offerHardwareReturn:p down:YES]; if (p.count) [self postKeys:p down:YES]; }
+++- (void)pressesEnded:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { if (_touchControls.keyboardVisible) [super pressesEnded:p withEvent:e]; [_batterySaver setHeld:NO reason:@"key"]; p = [self tk_offerHardwareReturn:p down:NO]; if (p.count) [self postKeys:p down:NO]; }
+++- (void)pressesCancelled:(NSSet<UIPress *> *)p withEvent:(UIPressesEvent *)e { if (_touchControls.keyboardVisible) [super pressesCancelled:p withEvent:e]; [_batterySaver setHeld:NO reason:@"key"]; p = [self tk_offerHardwareReturn:p down:NO]; if (p.count) [self postKeys:p down:NO]; }
+  @end
+  
+  @interface AKHostViewController : UIViewController
++@@ -1756,3 +1793,9 @@ int NSApplicationMain(int argc, const char *argv[]) {
++     [[NSApplication sharedApplication] run];
++     return 0;
++ }
+++
+++// Personal build: the game asks every scroll event this (it was an unimplemented stub, logged
+++// once). Wheel notches and the touch paths post whole lines, so no event here is a pixel delta.
+++@implementation NSEvent (TKScrollPrecision)
+++- (BOOL)hasPreciseScrollingDeltas { return NO; }
+++@end
+-- 
+2.43.0
+

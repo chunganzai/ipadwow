@@ -1,0 +1,105 @@
+From 8e6b1ec025a47d50a47868de3483ca4305a66ae6 Mon Sep 17 00:00:00 2001
+From: chunganzai <chunganzai@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 01:52:52 +0800
+Subject: [PATCH 13/13] Personal build: Chinese text reaches the game's chat; a
+ sending Return never reopens the draft
+
+- touchInsertText: the game drops key events with the unmapped key code 0xFF, so
+  committed Chinese never arrived (raw Zhuyin symbols on real keys did). Such a
+  character now rides key 50 (grave accent).
+- A hardware Return within 0.4 s of a hardware draft closing is swallowed: the
+  log showed the Composer reopening right after every send.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ wolkaraforever/Touch/TouchControls.m          | 11 ++++++++-
+ .../0100-hardware-return-opens-composer.patch | 23 +++++++++++++++++--
+ 2 files changed, 31 insertions(+), 3 deletions(-)
+
+diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
+index 0eb42a9..92266ef 100644
+--- a/wolkaraforever/Touch/TouchControls.m
++++ b/wolkaraforever/Touch/TouchControls.m
+@@ -906,6 +906,7 @@ static const NSInteger AKChatChipCount = 5;
+     NSUInteger _pendingPasswordGeneration;
+     // Personal build: the draft is up because a hardware keyboard's Return asked (takeHardwareReturn).
+     BOOL _hardwareChat;
++    NSTimeInterval _hardwareChatEndedAt;
+ }
+ 
+ // The launcher's switch, and the platform's install path, ask this before the
+@@ -1454,6 +1455,13 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+         return NO;
+     }
+     if (!self.composerInReviewMode) { AKLog(@"hardware Return to the game: the Composer is not in review mode"); return NO; }
++    // Personal build: the Return that just sent (or closed) a hardware draft must not open the next
++    // one, nor reach the game, which would then hold a Return of its own.
++    NSTimeInterval since = NSProcessInfo.processInfo.systemUptime - _hardwareChatEndedAt;
++    if (since < 0.4) {
++        AKLog(@"hardware Return %.0f ms after the draft closed: swallowed", since * 1000);
++        return YES;
++    }
+     switch (AKChatComposer.shared.state) {
+         case AKChatComposerStateIdle: case AKChatComposerStateCancelled: case AKChatComposerStateFailed: break;
+         default: AKLog(@"hardware Return to the game: Composer state=%ld", (long)AKChatComposer.shared.state); return NO;
+@@ -1469,7 +1477,7 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+     }
+     if (!self.keyboardVisible) [self becomeFirstResponder];
+     [self applyComposerState];
+-    AKLog(@"hardware keyboard: Return opened the Composer for typing (input method candidates in the draft)");
++    AKLog(@"hardware keyboard: Return opened the Composer for typing (input method candidates in the draft) at %.3f", NSProcessInfo.processInfo.systemUptime);
+     return YES;
+ }
+ - (void)draftEditorLetGo { if (!_handingOver) _keyboardRequested = NO; }
+@@ -1612,6 +1620,7 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+     AKLog(@"the keyboard is iPadOS's again (for dictation)");
+ }
+ - (void)dismissKeyboard {
++    if (_hardwareChat) _hardwareChatEndedAt = NSProcessInfo.processInfo.systemUptime;
+     _hardwareChat = NO;
+     [_textBridge end];
+     _keyboardRequested = NO;
+diff --git a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+index d57aa8e..7e69c87 100644
+--- a/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
++++ b/wolkaraforever/patches/0100-hardware-return-opens-composer.patch
+@@ -1,7 +1,26 @@
+ diff --git a/translation/AppKit/AppKit.m b/translation/AppKit/AppKit.m
+ --- a/translation/AppKit/AppKit.m
+ +++ b/translation/AppKit/AppKit.m
+-@@ -860,11 +860,30 @@
++@@ -602,7 +602,17 @@
++ - (void)touchInsertText:(NSString *)text {
++     if ([self ak_consumeBatterySaverInput:@"key"]) return;
++     AKEnumerateTextKeys(text, ^(NSString *characters, NSString *unmodified, unsigned short code, NSUInteger modifiers) {
++-        [self postTextKey:code characters:characters unmodified:unmodified modifiers:modifiers];
+++        // Personal build: the game drops a key event whose key code is unmapped (0xFF), so a
+++        // committed Chinese character never reached its chat; the raw Zhuyin symbols did, carried
+++        // on real keys. Such a character rides the grave-accent key (50), which the open chat box
+++        // takes as text like any other.
+++        unsigned short key = code;
+++        if (key == 0xFF) {
+++            key = 50;
+++            static unsigned tkLogged;
+++            if (tkLogged < 4) { tkLogged++; AKLog(@"text key: an unmapped character goes on key 50"); }
+++        }
+++        [self postTextKey:key characters:characters unmodified:unmodified modifiers:modifiers];
++     });
++ }
++ - (void)touchReplaceText:(NSString *)text {
++@@ -860,11 +870,30 @@
+          (void)pad;AKHostView *view=weakSelf;if(!view || !view.window.isKeyWindow)return;
+          if(view->_controllerTouchpadActive)return;
+          if([view ak_consumeBatterySaverInput:@"mouse"])return;
+@@ -35,7 +54,7 @@ diff --git a/translation/AppKit/AppKit.m b/translation/AppKit/AppKit.m
+          event.timestamp=NSProcessInfo.processInfo.systemUptime;[NSApp postEvent:event atStart:NO];
+      };
+      AKLog(@"raw mouse input installed");
+-@@ -1294,9 +1313,38 @@
++@@ -1294,9 +1323,38 @@
+          [NSApp postEvent:e atStart:NO];
+      }
+  }
+-- 
+2.43.0
+
