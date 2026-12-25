@@ -8,7 +8,7 @@
 
 ## 2026-12-24 ～ 12-25
 
-### 個人版 v1.3-zhtw（上游 v1.0.26 + v1.3「Merry Xmas」；已放進 SideStore，等待安裝）
+### 個人版 v1.3-zhtw（上游 v1.0.26 + v1.3「Merry Xmas」；已安裝，使用者確認正常）
 
 - **上游：** v1.0.26（12/21）加快啟動檢查（檔案沒變就不重掃 51GB；30 秒內剛檢查過就不再檢查），修正外接鍵盤在文字框按 F 的問題，引擎更新到 Tolkara b6aef42。v1.3（12/23）重開 App 時會保留簡體中文設定（#183），「保持登入」移到 Battle.net 登入畫面裡，release 從此只放原始碼，不再提供 IPA。
 - **autobuild 失敗原因與修正：**
@@ -23,7 +23,7 @@
   - 修正（autobuild.sh）：壓縮前先在完整歷史上跑一次原本的檢查，再換成精簡版。精簡版會確認 `platform/` 和 b6aef42 的 tree 相同，然後印出版本號。
   - 22:00 的定時任務曾和手動的 `--force` 同時執行，互相覆蓋標籤，所以 autobuild 加了 flock，同一時間只會跑一個。
   - 12/24 22:27 編好。
-- **IPA：** 電腦 `ipa/WolkaraForever-v1.3-zhtw-unsigned.ipa`（10,386,596 bytes），SideStore 的 `Tolkara-v1.3-zhtw.ipa`。已確認 zh-Hant 有 878 個字串、有新的保持登入翻譯、沒有 Steam 字串。v1.0.25-zhtw6 先保留，等確認 v1.3 沒問題再刪。
+- **IPA：** 電腦 `ipa/WolkaraForever-v1.3-zhtw-unsigned.ipa`（10,386,596 bytes），SideStore 的 `Tolkara-v1.3-zhtw.ipa`。已確認 zh-Hant 有 878 個字串、有新的保持登入翻譯、沒有 Steam 字串。使用者確認 v1.3 正常後（12/25），電腦和 SideStore 上的 v1.0.25-zhtw6 IPA 已刪除；還原點 `restore/` 不動。
 - **公開：** 掃描確認沒有私人資料後，經使用者同意，IPA 放到本 repo 的 release `v1.3-zhtw`（SHA-256 `2317b4a4…`）。fork 上 11 月留下、附有 IPA 的 `v1.0.17-ipa` release 已刪除。
 
 ### SideStore（iPad）自動續簽失敗 → 已修好
