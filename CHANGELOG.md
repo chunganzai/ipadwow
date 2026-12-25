@@ -6,6 +6,33 @@
 
 ---
 
+## 2026-12-24 ～ 12-25
+
+### 個人版 v1.3-zhtw（上游 v1.0.26 + v1.3「Merry Xmas」；已放進 SideStore，等待安裝）
+
+- **上游：** v1.0.26（12/21）加快啟動檢查（檔案沒變就不重掃 51GB；30 秒內剛檢查過就不再檢查），修正外接鍵盤在文字框按 F 的問題，引擎更新到 Tolkara b6aef42。v1.3（12/23）重開 App 時會保留簡體中文設定（#183），「保持登入」移到 Battle.net 登入畫面裡，release 從此只放原始碼，不再提供 IPA。
+- **autobuild 失敗原因與修正：**
+  - v1.0.26：上游拿掉 Steam，中文字串表多出 `shell.cloudSync`、`shell.cloudFailed` 兩個 key，檢查判定失敗。已刪掉這兩個 key。其實沒有新字串要翻譯。
+  - v1.3：patch 0001 衝突。上游在 `_locale` 還原清單加了 zhCN，我們加的是 zhTW，改成兩個都保留。
+  - `login.stay.message` 的英文內容改了，但 key 沒變，`check_localization.py` 抓不到，已手動重新翻譯。**之後每次更新都要比對 en.lproj 的值有沒有改。**
+  - `check_hardcoded.py` 原本用行號略過 Diagnostics.m 裡只在命令列用的測試報告，上游多了 12 行就錯位了。改成用函式名稱略過（`IGNORE_FUNCTIONS`）。
+  - 13 個 patch 改成以 v1.3 為基準重新匯出。
+- **雲端編譯：**
+  - GitHub 的 macos-26 編譯機容量不足，12 次重試大多在排隊 15 分鐘後被取消，一個步驟都沒跑。
+  - 唯一真的排到機器的那次，卡在 v1.3 新增的 `tolkara_pin.sh`：它要在 git 歷史裡找到 git-subtree 匯入紀錄，但我們推上去的是壓縮成一個提交的版本，沒有歷史，所以回報 `pinned upstream commit is unavailable`。
+  - 修正（autobuild.sh）：壓縮前先在完整歷史上跑一次原本的檢查，再換成精簡版。精簡版會確認 `platform/` 和 b6aef42 的 tree 相同，然後印出版本號。
+  - 22:00 的定時任務曾和手動的 `--force` 同時執行，互相覆蓋標籤，所以 autobuild 加了 flock，同一時間只會跑一個。
+  - 12/24 22:27 編好。
+- **IPA：** 電腦 `ipa/WolkaraForever-v1.3-zhtw-unsigned.ipa`（10,386,596 bytes），SideStore 的 `Tolkara-v1.3-zhtw.ipa`。已確認 zh-Hant 有 878 個字串、有新的保持登入翻譯、沒有 Steam 字串。v1.0.25-zhtw6 先保留，等確認 v1.3 沒問題再刪。
+- **公開：** 掃描確認沒有私人資料後，經使用者同意，IPA 放到本 repo 的 release `v1.3-zhtw`（SHA-256 `2317b4a4…`）。fork 上 11 月留下、附有 IPA 的 `v1.0.17-ipa` release 已刪除。
+
+### SideStore（iPad）自動續簽失敗 → 已修好
+
+- 從 12/20 起，每次 refresh 都出現 `Your session has expired`（code 1100）。iPad 上的 nightly 版會自動輪流試 anisette 伺服器：mac-ani.jkcoxson.com 改成回報 `macOS;27.0` 之後，它換到 omni.ethxn.xyz，但那台也是 `macOS;`，Apple 一樣不接受。
+- 修正：改用 SideStore (New)（`https://new.ani.sidestore.io`，回報的是 `Mac OS X;10.12.6`），按 Fetch → Save as Overrides，Reset adi.pb（保留 header），再重新登入。
+- 登入後卡在裝置註冊（`deviceEndpointIp is nil`），打開 LocalDevVPN 就好了。**手動登入或手動 refresh 前都要先開 VPN。**
+- 三個 App 都續簽到 12/31，憑證沒變，沒有撤銷。
+
 ## 2026-12-09
 
 ### 個人版 v1.0.25-zhtw6：中文送得進遊戲、送出的 Enter 不再重開輸入卡（已安裝，使用者確認正常）

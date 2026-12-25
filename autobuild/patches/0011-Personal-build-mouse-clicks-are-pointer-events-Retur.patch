@@ -1,4 +1,4 @@
-From 3a167446ce54cc0404484f1007787eb551df4f9b Mon Sep 17 00:00:00 2001
+From 9d7e17ba51c2f3ee93cbf4adc36a88b00e78a9e6 Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 01:26:05 +0800
 Subject: [PATCH 11/13] Personal build: mouse clicks are pointer events; Return
@@ -35,10 +35,10 @@ index 0e3ea4a..060ecab 100644
  	<array>
  		<string>audio</string>
 diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
-index c6c0161..0eb42a9 100644
+index c939bfe..5a3f7b9 100644
 --- a/wolkaraforever/Touch/TouchControls.m
 +++ b/wolkaraforever/Touch/TouchControls.m
-@@ -155,12 +155,16 @@ static BOOL hardwareKeyboardAttached(void) {
+@@ -169,12 +169,16 @@ static BOOL hardwareKeyboardAttached(void) {
  // Personal build: a hardware keyboard's Return opens the Composer for typing, so an input method
  // (Zhuyin, Pinyin) composes in a real UIKit text view instead of the game getting raw key
  // characters. A stored choice wins; without one it is on when the app speaks Chinese.
@@ -56,7 +56,7 @@ index c6c0161..0eb42a9 100644
  
  @interface AKTouchControls (KeyboardState)
  - (void)updateKeyboardButton;
-@@ -420,7 +424,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+@@ -434,7 +438,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
  // other key (and every key in input-method mode) takes UIKit's path, where Zhuyin composes and
  // offers its candidates. A Shift pressed and released alone switches between the two.
  - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
@@ -65,7 +65,7 @@ index c6c0161..0eb42a9 100644
      NSMutableSet<UIPress *> *rest = [NSMutableSet set];
      for (UIPress *press in presses) {
          UIKey *key = press.key;
-@@ -458,7 +462,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+@@ -472,7 +476,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
      return rest;
  }
  - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {

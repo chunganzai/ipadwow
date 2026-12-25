@@ -1,4 +1,4 @@
-From b199f7760d5bef45cad4931293379b0e6012650c Mon Sep 17 00:00:00 2001
+From b709d99e094abc4214e25b027479ce3147e0a8c9 Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 14:56:47 +0800
 Subject: [PATCH 08/13] Personal build: a hardware keyboard's Return opens the
@@ -76,10 +76,10 @@ index 75cc83f..07652ff 100644
      if (!self.draftEditable) return;
      if (self.capturing) [self pauseForEditing];
 diff --git a/wolkaraforever/Shell/de.lproj/Localizable.strings b/wolkaraforever/Shell/de.lproj/Localizable.strings
-index 355791e..65600ab 100644
+index a5be915..1683a48 100644
 --- a/wolkaraforever/Shell/de.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/de.lproj/Localizable.strings
-@@ -887,6 +887,8 @@
+@@ -885,6 +885,8 @@
  "chat.composer.settings.remove" = "%@ entfernen";
  "chat.composer.settings.save" = "Sichern";
  "chat.composer.settings.done" = "Fertig";
@@ -89,10 +89,10 @@ index 355791e..65600ab 100644
  "chat.composer.destination.command" = "Befehl, zum Beispiel /say";
  
 diff --git a/wolkaraforever/Shell/en.lproj/Localizable.strings b/wolkaraforever/Shell/en.lproj/Localizable.strings
-index db9ac35..c262201 100644
+index 90211b2..6bedc96 100644
 --- a/wolkaraforever/Shell/en.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/en.lproj/Localizable.strings
-@@ -890,6 +890,8 @@
+@@ -888,6 +888,8 @@
  "chat.composer.settings.remove" = "Remove %@";
  "chat.composer.settings.save" = "Save";
  "chat.composer.settings.done" = "Done";
@@ -102,10 +102,10 @@ index db9ac35..c262201 100644
  "chat.composer.destination.command" = "Command, for example /say";
  
 diff --git a/wolkaraforever/Shell/fr.lproj/Localizable.strings b/wolkaraforever/Shell/fr.lproj/Localizable.strings
-index 8959438..d995f62 100644
+index 921d0fe..90446f5 100644
 --- a/wolkaraforever/Shell/fr.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/fr.lproj/Localizable.strings
-@@ -891,6 +891,8 @@
+@@ -889,6 +889,8 @@
  "chat.composer.settings.remove" = "Supprimer %@";
  "chat.composer.settings.save" = "Enregistrer";
  "chat.composer.settings.done" = "Terminé";
@@ -115,10 +115,10 @@ index 8959438..d995f62 100644
  "chat.composer.destination.command" = "Commande, par exemple /say";
  
 diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
-index aa1441e..4477bae 100644
+index 3832df6..e2c61da 100644
 --- a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
-@@ -456,6 +456,10 @@
+@@ -454,6 +454,10 @@
  "touch.settings.shoulderSize.value" = "肩鍵大小 · %.0f%%";
  "touch.settings.stickSize" = "搖桿與 ABXY 大小";
  "touch.settings.stickSize.value" = "搖桿與 ABXY 大小 · %.0f%%";
@@ -129,7 +129,7 @@ index aa1441e..4477bae 100644
  "touch.settings.outerTriggers" = "扳機鍵放外側";
  "touch.settings.outerTriggers.simple" = "簡易配置沒有扳機鍵可以移動。";
  "touch.settings.sticksOnly" = "只顯示搖桿和跳躍（隱藏其他按鈕）";
-@@ -881,6 +885,8 @@
+@@ -879,6 +883,8 @@
  "chat.composer.settings.remove" = "移除 %@";
  "chat.composer.settings.save" = "儲存";
  "chat.composer.settings.done" = "完成";
@@ -139,10 +139,10 @@ index aa1441e..4477bae 100644
  "chat.composer.destination.command" = "指令，例如 /say";
  
 diff --git a/wolkaraforever/Touch/TouchControls.h b/wolkaraforever/Touch/TouchControls.h
-index 89312cc..fded705 100644
+index 25763ca..c4d4ac8 100644
 --- a/wolkaraforever/Touch/TouchControls.h
 +++ b/wolkaraforever/Touch/TouchControls.h
-@@ -156,4 +156,9 @@ extern void AKTouchReleaseEverything(void);
+@@ -163,4 +163,9 @@ extern void AKTouchReleaseEverything(void);
  // Open the Composer from one of this library's own controls. A mapped button arrives as the
  // notification above and lands here too, so every entry path is one method.
  - (void)openChatComposerFromSource:(AKChatComposerSource)source;
@@ -153,10 +153,10 @@ index 89312cc..fded705 100644
 +- (BOOL)takeHardwareReturn;
  @end
 diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
-index 26f5673..29ecfb7 100644
+index 6115999..7548ab3 100644
 --- a/wolkaraforever/Touch/TouchControls.m
 +++ b/wolkaraforever/Touch/TouchControls.m
-@@ -152,6 +152,15 @@ static BOOL hardwareKeyboardAttached(void) {
+@@ -166,6 +166,15 @@ static BOOL hardwareKeyboardAttached(void) {
      id (*call)(id, SEL) = (id (*)(id, SEL))objc_msgSend;
      return call((id)cls, sel) != nil;
  }
@@ -172,7 +172,7 @@ index 26f5673..29ecfb7 100644
  
  @interface AKTouchControls (KeyboardState)
  - (void)updateKeyboardButton;
-@@ -167,6 +176,9 @@ static BOOL hardwareKeyboardAttached(void) {
+@@ -181,6 +190,9 @@ static BOOL hardwareKeyboardAttached(void) {
  // The draft editor gave up the keyboard on its own (not for dictation): the request it was opened for is over, so it
  // takes the keyboard again only when its owner asks (device fix 2).
  - (void)draftEditorLetGo;
@@ -182,7 +182,7 @@ index 26f5673..29ecfb7 100644
  @end
  
  // The Composer's card, which this file draws because it is the file that owns the draft editor,
-@@ -360,6 +372,20 @@ static BOOL hardwareKeyboardAttached(void) {
+@@ -374,6 +386,20 @@ static BOOL hardwareKeyboardAttached(void) {
          if (input && input.inputOwner.keyboardRequested && !input.isFirstResponder) [input becomeFirstResponder];
      }];
  }
@@ -203,7 +203,7 @@ index 26f5673..29ecfb7 100644
  // The keyboard's Return. Mobile: Send puts the draft in the game's chat, exactly as the Send button does (Replace is the
  // button that only fills the selected field). Standard: Done replaces the field, as it always has. Deferred until UIKit
  // finishes the edit that brought it; this never mutates its document from inside that edit.
-@@ -370,6 +396,12 @@ static BOOL hardwareKeyboardAttached(void) {
+@@ -384,6 +410,12 @@ static BOOL hardwareKeyboardAttached(void) {
      [NSRunLoop.mainRunLoop performInModes:@[NSRunLoopCommonModes] block:^{
          AKKeyboardTextView *input = weakSelf;
          if (!input || input->_session != session) return;
@@ -216,7 +216,7 @@ index 26f5673..29ecfb7 100644
          if (mobile) [input sendDraftToChat]; else [input forwardCommittedText];
      }];
  }
-@@ -763,6 +795,8 @@ static const NSInteger AKChatChipCount = 5;
+@@ -777,6 +809,8 @@ static const NSInteger AKChatChipCount = 5;
      // only has its password field back once it is active again.
      NSString *_pendingPassword;
      NSUInteger _pendingPasswordGeneration;
@@ -225,7 +225,7 @@ index 26f5673..29ecfb7 100644
  }
  
  // The launcher's switch, and the platform's install path, ask this before the
-@@ -1271,6 +1305,8 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+@@ -1286,6 +1320,8 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
          AKTouchControls *controls = weakSelf;
          if (!controls || controls->_keyboardRequest != request || !controls.keyboardVisible || controls->_ownKeyboard) return;
@@ -234,7 +234,7 @@ index 26f5673..29ecfb7 100644
          // The layer's own keys are the composer's; the password field (iPad touch) never gets them.
          if (!controls->_keyboardInput.isFirstResponder) return;
          BOOL hardware = hardwareKeyboardAttached();
-@@ -1290,6 +1326,31 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+@@ -1305,6 +1341,31 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
      });
  }
  - (BOOL)keyboardRequested { return _keyboardRequested; }
@@ -266,7 +266,7 @@ index 26f5673..29ecfb7 100644
  - (void)draftEditorLetGo { if (!_handingOver) _keyboardRequested = NO; }
  - (BOOL)resignFirstResponder {
      BOOL accepted = [_keyboardInput resignFirstResponder];
-@@ -1430,6 +1491,7 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+@@ -1445,6 +1506,7 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
      AKLog(@"the keyboard is iPadOS's again (for dictation)");
  }
  - (void)dismissKeyboard {
@@ -274,7 +274,7 @@ index 26f5673..29ecfb7 100644
      [_textBridge end];
      _keyboardRequested = NO;
      // Back to iPadOS's own keyboard for the next request: dictation's microphone
-@@ -2298,6 +2360,8 @@ static const unsigned short AKKeyF12 = 111;
+@@ -2313,6 +2375,8 @@ static const unsigned short AKKeyF12 = 111;
      [composer userChangedDraft:text];
      [composer sendWithDestination:nil];
      [self applyComposerState];
@@ -283,7 +283,7 @@ index 26f5673..29ecfb7 100644
  }
  
  - (void)composerCancel {
-@@ -2396,6 +2460,14 @@ static const unsigned short AKKeyF12 = 111;
+@@ -2411,6 +2475,14 @@ static const unsigned short AKKeyF12 = 111;
          }
          [controls applyComposerState];
      }]];

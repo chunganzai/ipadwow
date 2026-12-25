@@ -1,4 +1,4 @@
-From 87ec2acfed165722d92e83132c9c9e9dc4dae150 Mon Sep 17 00:00:00 2001
+From 656b2df135c4ff8579e1ccbdf01a6c5c8ab68d9d Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 13:24:22 +0800
 Subject: [PATCH 07/13] Personal build: Traditional Chinese for hard-coded
@@ -145,18 +145,18 @@ index 0000000..c7925b1
 +}
 +@end
 diff --git a/wolkaraforever/Shell/main.m b/wolkaraforever/Shell/main.m
-index c1092e7..5286272 100644
+index cf6a49c..40ea26f 100644
 --- a/wolkaraforever/Shell/main.m
 +++ b/wolkaraforever/Shell/main.m
-@@ -41,6 +41,7 @@
- #import "ProcessEnd.h"
+@@ -42,6 +42,7 @@
+ #import "../../runtime/ProcessEnd.h"
  #import "WolkaraForeverTheme.h"
  #import "WKLocalization.h"
 +#import "TKZhHant.h"
  // Why the developer service refused, in the layer's own vocabulary. The sentence
  // is localized below; the layer's English text is only the fallback for a key the
  // tables do not carry yet.
-@@ -797,7 +798,7 @@ static NSString *AKAudioStateDescription(void) {
+@@ -811,7 +812,7 @@ static NSString *AKAudioStateDescription(void) {
  - (UIViewController *)statusController {
      UIViewController *controller = [UIViewController new];
      controller.view.backgroundColor = UIColor.systemBackgroundColor;
@@ -437,7 +437,7 @@ index 0000000..1431943
 +"A server with the specified hostname could not be found." = "找不到指定主機名稱的伺服器。";
 +"The network connection was lost." = "網路連線已中斷。";
 diff --git a/wolkaraforever/WoW/AddonManager.m b/wolkaraforever/WoW/AddonManager.m
-index 9ab2cb7..c823d4e 100644
+index ed86ae2..55183f7 100644
 --- a/wolkaraforever/WoW/AddonManager.m
 +++ b/wolkaraforever/WoW/AddonManager.m
 @@ -6,6 +6,7 @@
@@ -448,7 +448,7 @@ index 9ab2cb7..c823d4e 100644
  #import "../App/WolkaraForeverTheme.h"
  #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
  
-@@ -1415,7 +1416,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
+@@ -1417,7 +1418,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
                  return;
              }
              self.loadingMore=NO;
@@ -457,7 +457,7 @@ index 9ab2cb7..c823d4e 100644
              else if ([value isKindOfClass:NSDictionary.class]) {
                  NSNumber *returned=[value[@"id"] isKindOfClass:NSNumber.class]?value[@"id"]:nil;
                  if ([returned isEqual:projectID]) {
-@@ -1459,7 +1460,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
+@@ -1461,7 +1462,7 @@ NSArray<TKWoWAddon *> *TKWoWAddonsAtDirectory(NSString *directory) {
              }
              self.loadingMore=NO;
              if (error) {
@@ -466,7 +466,7 @@ index 9ab2cb7..c823d4e 100644
                  TKAddonHubActionFinish(action, TKAddonHubOutcomeFailed, TKAddonHubFailureClassForError(error), nil);
              }
              else {
-@@ -1517,7 +1518,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
+@@ -1519,7 +1520,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
      TKCurseForgeClient *client=[[TKCurseForgeClient alloc] initWithAPIKey:key];
      [client categoriesForGameID:1 completion:^(id value,NSError *error){
          dispatch_async(dispatch_get_main_queue(),^{
@@ -475,7 +475,7 @@ index 9ab2cb7..c823d4e 100644
              NSArray *all=[value isKindOfClass:NSArray.class]?value:@[];
              NSNumber *addOnClass=nil;
              for (NSDictionary *entry in all) if ([entry isKindOfClass:NSDictionary.class] && [entry[@"isClass"] boolValue] && [entry[@"name"] isKindOfClass:NSString.class] && [entry[@"name"] rangeOfString:@"addon" options:NSCaseInsensitiveSearch].location!=NSNotFound && [entry[@"id"] isKindOfClass:NSNumber.class]) { addOnClass=entry[@"id"]; break; }
-@@ -1594,7 +1595,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
+@@ -1596,7 +1597,7 @@ static NSString *BrowseSortLabel(NSInteger field) {
  }
  - (void)providerFailed:(NSError *)error {
      dispatch_async(dispatch_get_main_queue(),^{
@@ -485,19 +485,19 @@ index 9ab2cb7..c823d4e 100644
          [self showProviderError:error];
      });
 diff --git a/wolkaraforever/WoW/WoWViewController.m b/wolkaraforever/WoW/WoWViewController.m
-index 0fdb46f..8534e18 100644
+index 6d7d45c..6de0700 100644
 --- a/wolkaraforever/WoW/WoWViewController.m
 +++ b/wolkaraforever/WoW/WoWViewController.m
-@@ -18,6 +18,8 @@
- #import "AddonDiagnosticsViewController.h"
- #import "Updater.h"
+@@ -20,6 +20,8 @@
+ #import "CASC.h"
+ #import "UpdateLock.h"
  #import "../App/LaunchProgressView.h"
 +#import "../App/TKZhHant.h"
 +#import <objc/runtime.h>
  #import "../Controller/ControllerInspector.h"
  #import "../Input/InputRouter.h"
  // The interface-mode rule, from its one definition: the overlay puts this same source in this
-@@ -534,6 +536,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+@@ -540,6 +542,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
      stateRow.alignment=UIStackViewAlignmentCenter;
      [_activity setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
      _detailLabel=Label(17,UIFontWeightRegular,Muted()); _detailLabel.accessibilityIdentifier=@"wow.detail";
@@ -507,7 +507,7 @@ index 0fdb46f..8534e18 100644
      _progressBar=[[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
      _progressBar.progressTintColor=Gold(); _progressBar.accessibilityIdentifier=@"wow.progress";
 diff --git a/wolkaraforever/overlay.map b/wolkaraforever/overlay.map
-index 2c6b2ea..2d8404b 100644
+index a8f0f17..5e253a7 100644
 --- a/wolkaraforever/overlay.map
 +++ b/wolkaraforever/overlay.map
 @@ -47,6 +47,9 @@ wolkaraforever/Shell/de.lproj/Localizable.strings launcher/App/de.lproj/Localiza

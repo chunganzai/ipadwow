@@ -1,4 +1,4 @@
-From 0308e5d5c644abc40f0b692526e75e958386de07 Mon Sep 17 00:00:00 2001
+From a9b96570fd9b9573a432b4e4b9ebc410304e3457 Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 17:37:19 +0800
 Subject: [PATCH 02/13] Personal build: accept zhTW in the Battle.net browser

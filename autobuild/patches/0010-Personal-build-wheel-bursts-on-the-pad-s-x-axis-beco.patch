@@ -1,4 +1,4 @@
-From e09ebca764e5d751dd1791fb15dac1e71c6237ef Mon Sep 17 00:00:00 2001
+From 21a2990c913de554bb3b686f6ed1436a5aa1356e Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 01:10:44 +0800
 Subject: [PATCH 10/13] Personal build: wheel bursts on the pad's x axis become
@@ -22,10 +22,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  2 files changed, 43 insertions(+), 27 deletions(-)
 
 diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
-index 625eed2..c6c0161 100644
+index ffa730b..c939bfe 100644
 --- a/wolkaraforever/Touch/TouchControls.m
 +++ b/wolkaraforever/Touch/TouchControls.m
-@@ -305,6 +305,8 @@ static NSString *TKASCIIForUsage(UIKeyboardHIDUsage usage, BOOL shift, BOOL caps
+@@ -319,6 +319,8 @@ static NSString *TKASCIIForUsage(UIKeyboardHIDUsage usage, BOOL shift, BOOL caps
          return;
      }
      _didSubmitDraft = NO;
@@ -34,7 +34,7 @@ index 625eed2..c6c0161 100644
      [self.inputOwner draftEditorChanged:self.text];
      [self.inputOwner updateDraftButtons];
  }
-@@ -418,11 +420,13 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+@@ -432,11 +434,13 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
  // other key (and every key in input-method mode) takes UIKit's path, where Zhuyin composes and
  // offers its candidates. A Shift pressed and released alone switches between the two.
  - (void)pressesBegan:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
@@ -49,7 +49,7 @@ index 625eed2..c6c0161 100644
          if (TKIsShift(key.keyCode)) {
              _tkShiftAlone = YES;
              _tkShiftDownAt = press.timestamp;
-@@ -454,7 +458,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
+@@ -468,7 +472,7 @@ static BOOL TKIsShift(UIKeyboardHIDUsage usage) {
      return rest;
  }
  - (void)pressesEnded:(NSSet<UIPress *> *)presses withEvent:(UIPressesEvent *)event {
@@ -58,7 +58,7 @@ index 625eed2..c6c0161 100644
          for (UIPress *press in presses) {
              if (!press.key || !TKIsShift(press.key.keyCode)) continue;
              if (_tkShiftAlone && press.timestamp - _tkShiftDownAt < 0.6 && !self.markedTextRange) {
-@@ -1412,6 +1416,12 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+@@ -1427,6 +1431,12 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
          if (!controls->_keyboardInput.isFirstResponder) return;
          BOOL hardware = hardwareKeyboardAttached();
          if (!late) AKLog(@"hardware keyboard %@", hardware ? @"attached" : @"absent");
@@ -71,7 +71,7 @@ index 625eed2..c6c0161 100644
          if (!controls->_systemKeyboardSeen) {
              if (!hardware && !late) {
                  AKLog(@"software keyboard not up yet and no hardware keyboard: waiting for it");
-@@ -1429,14 +1439,20 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
+@@ -1444,14 +1454,20 @@ static const NSTimeInterval AKSystemKeyboardWait = 0.8, AKSystemKeyboardLateWait
  - (BOOL)keyboardRequested { return _keyboardRequested; }
  - (BOOL)hardwareChat { return _hardwareChat; }
  - (BOOL)takeHardwareReturn {

@@ -1,4 +1,4 @@
-From 319d8b674fb917c94fae8321a62147dd433b80f3 Mon Sep 17 00:00:00 2001
+From a0642ac484b65f129c95f90ecd96e8e2e6a6cd4c Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Tue, 8 Dec 2026 17:42:03 +0800
 Subject: [PATCH 09/13] Personal build: hardware keys reach the draft's input
@@ -15,10 +15,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  6 files changed, 153 insertions(+), 5 deletions(-)
 
 diff --git a/wolkaraforever/Shell/de.lproj/Localizable.strings b/wolkaraforever/Shell/de.lproj/Localizable.strings
-index 65600ab..56bbdfd 100644
+index 1683a48..7e36e7d 100644
 --- a/wolkaraforever/Shell/de.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/de.lproj/Localizable.strings
-@@ -889,6 +889,8 @@
+@@ -887,6 +887,8 @@
  "chat.composer.settings.done" = "Fertig";
  "chat.composer.settings.hardwareReturn.toGame" = "Hardwaretastatur: Eingabetaste direkt an das Spiel";
  "chat.composer.settings.hardwareReturn.toComposer" = "Hardwaretastatur: Eingabetaste öffnet diese Karte (Eingabemethode mit Kandidaten)";
@@ -28,10 +28,10 @@ index 65600ab..56bbdfd 100644
  "chat.composer.destination.command" = "Befehl, zum Beispiel /say";
  
 diff --git a/wolkaraforever/Shell/en.lproj/Localizable.strings b/wolkaraforever/Shell/en.lproj/Localizable.strings
-index c262201..ad0c241 100644
+index 6bedc96..190e2f2 100644
 --- a/wolkaraforever/Shell/en.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/en.lproj/Localizable.strings
-@@ -892,6 +892,8 @@
+@@ -890,6 +890,8 @@
  "chat.composer.settings.done" = "Done";
  "chat.composer.settings.hardwareReturn.toGame" = "Hardware keyboard: Return goes straight to the game";
  "chat.composer.settings.hardwareReturn.toComposer" = "Hardware keyboard: Return opens this card (input method candidates)";
@@ -41,10 +41,10 @@ index c262201..ad0c241 100644
  "chat.composer.destination.command" = "Command, for example /say";
  
 diff --git a/wolkaraforever/Shell/fr.lproj/Localizable.strings b/wolkaraforever/Shell/fr.lproj/Localizable.strings
-index d995f62..0359485 100644
+index 90446f5..bad121a 100644
 --- a/wolkaraforever/Shell/fr.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/fr.lproj/Localizable.strings
-@@ -893,6 +893,8 @@
+@@ -891,6 +891,8 @@
  "chat.composer.settings.done" = "Terminé";
  "chat.composer.settings.hardwareReturn.toGame" = "Clavier physique : Entrée va directement au jeu";
  "chat.composer.settings.hardwareReturn.toComposer" = "Clavier physique : Entrée ouvre cette carte (candidats de la méthode de saisie)";
@@ -54,10 +54,10 @@ index d995f62..0359485 100644
  "chat.composer.destination.command" = "Commande, par exemple /say";
  
 diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
-index 4477bae..eaac7e7 100644
+index e2c61da..f86b209 100644
 --- a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
 +++ b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
-@@ -887,6 +887,8 @@
+@@ -885,6 +885,8 @@
  "chat.composer.settings.done" = "完成";
  "chat.composer.settings.hardwareReturn.toGame" = "外接鍵盤：Enter 改回直接交給遊戲";
  "chat.composer.settings.hardwareReturn.toComposer" = "外接鍵盤：Enter 改為開啟這張輸入卡（可注音選字）";
@@ -67,10 +67,10 @@ index 4477bae..eaac7e7 100644
  "chat.composer.destination.command" = "指令，例如 /say";
  
 diff --git a/wolkaraforever/Touch/TouchControls.m b/wolkaraforever/Touch/TouchControls.m
-index 29ecfb7..625eed2 100644
+index 7548ab3..ffa730b 100644
 --- a/wolkaraforever/Touch/TouchControls.m
 +++ b/wolkaraforever/Touch/TouchControls.m
-@@ -215,9 +215,46 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
+@@ -229,9 +229,46 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
  - (void)discardDraft;
  - (BOOL)canModifyDraft;
  - (BOOL)canReplaceField;
@@ -117,7 +117,7 @@ index 29ecfb7..625eed2 100644
      NSMutableSet *_dictationPlaceholders;
      BOOL _acceptingInput, _didSubmitDraft, _resignedForDictation;
      // Whether UIKit is holding provisional (marked) text in this document. The marked text
-@@ -372,6 +409,70 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
+@@ -386,6 +423,70 @@ static BOOL TKHardwareReturnComposerEnabled(void) {
          if (input && input.inputOwner.keyboardRequested && !input.isFirstResponder) [input becomeFirstResponder];
      }];
  }
@@ -188,7 +188,7 @@ index 29ecfb7..625eed2 100644
  // Personal build: Escape on a hardware keyboard cancels a draft the keyboard's Return opened (and
  // closes the game's chat). Not while the input method is composing: its own Escape comes first.
  - (NSArray<UIKeyCommand *> *)keyCommands {
-@@ -2276,6 +2377,10 @@ static const unsigned short AKKeyF12 = 111;
+@@ -2291,6 +2392,10 @@ static const unsigned short AKKeyF12 = 111;
              break;
      }
      BOOL failed = composer.state == AKChatComposerStateFailed;

@@ -1,4 +1,4 @@
-From 819fa326c0c7c4433b6d2951e515439c6b9b3878 Mon Sep 17 00:00:00 2001
+From f407c8d0decb2078aa307d0cddd62327c545654d Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Wed, 9 Dec 2026 01:49:26 +0800
 Subject: [PATCH 12/13] Personal build: no Escape after a hardware keyboard's

@@ -1,4 +1,4 @@
-From 82149b3116fec155cf3509f59414f92053afb1c6 Mon Sep 17 00:00:00 2001
+From 46aa65833e2ee5e3ebf16da9e69c8e18d28857dc Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 13:10:21 +0800
 Subject: [PATCH 06/13] Personal build: Traditional Chinese (zh-Hant) app
@@ -16,12 +16,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  wolkaraforever/Shell/WKLocalization.h         |   2 +
  wolkaraforever/Shell/WKLocalization.m         |  21 +-
  wolkaraforever/Shell/WolkaraForeverConfig.m   |   2 +-
- .../Shell/zh-Hant.lproj/Localizable.strings   | 943 ++++++++++++++++++
+ .../Shell/zh-Hant.lproj/Localizable.strings   | 941 ++++++++++++++++++
  wolkaraforever/Touch/AKHostLocalization.m     |   7 +
  wolkaraforever/WoW/WoWViewController.m        |   3 +-
  wolkaraforever/overlay.map                    |   1 +
  wolkaraforever/tools/check_localization.py    |   1 +
- 8 files changed, 975 insertions(+), 5 deletions(-)
+ 8 files changed, 973 insertions(+), 5 deletions(-)
  create mode 100644 wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
 
 diff --git a/wolkaraforever/Shell/WKLocalization.h b/wolkaraforever/Shell/WKLocalization.h
@@ -142,10 +142,10 @@ index 271da7e..462fbec 100644
              @"AKVoiceMode": @{@"kind": @"int", @"min": @0, @"max": @1},
 diff --git a/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
 new file mode 100644
-index 0000000..aa1441e
+index 0000000..3832df6
 --- /dev/null
 +++ b/wolkaraforever/Shell/zh-Hant.lproj/Localizable.strings
-@@ -0,0 +1,943 @@
+@@ -0,0 +1,941 @@
 +/* WolkaraForever: the app's Traditional Chinese (Taiwan) strings.
 + *
 + * Personal build. Same keys and conversions as en.lproj/Localizable.strings;
@@ -473,8 +473,6 @@ index 0000000..aa1441e
 +"shell.elapsed.value" = "%@ %@";
 +"shell.preparationComplete" = "準備完成。正在載入遊戲…";
 +"shell.waitingForLocal" = "正在等待本機連線…\n如果使用行動數據，請暫時在控制中心關閉它並回到這裡。我們會在兩分鐘內持續重試，不會關閉 App。\n準備完成後，再開啟行動數據連線到遊戲。";
-+"shell.cloudSync" = "正在同步 Steam Cloud 存檔…";
-+"shell.cloudFailed" = "Steam Cloud 同步失敗（%@:%ld）。存檔已保留。請參閱 SteamCloud/%@/sync.log。";
 +"shell.logUnavailable" = "無法開啟原生執行記錄。";
 +"shell.importFirst" = "執行開發載入器前，請先把 App 匯入資料庫。";
 +"shell.retry.reopen" = "請關閉並重新開啟 App 再試一次。";
@@ -1066,7 +1064,7 @@ index 0000000..aa1441e
 +"login.stay.turnOn" = "保持登入";
 +"login.stay.turnOff" = "不再保持登入";
 +"login.stay.title" = "要保持登入嗎？";
-+"login.stay.message" = "就像其他會記住登入狀態的 App 一樣：你的 Battle.net 登入狀態會保存在這台裝置上，所以按「開始遊戲」時不用開瀏覽器、也不用驗證器，直到 Battle.net 結束這個登入為止。每次開始遊戲都會先要求 Face ID 或裝置密碼，沒有通過就不會啟動遊戲。關閉這個選項、停用實驗登入或「清除登入資料」都會移除它。";
++"login.stay.message" = "在這台裝置上保留你的 Battle.net 登入狀態。按「開始遊戲」時需要 Face ID 或裝置密碼。Battle.net 仍可能要求你重新登入。關閉這個選項或「清除登入資料」就會移除這個登入狀態。";
 +"login.stay.confirm" = "保持登入";
 +"login.stay.reason" = "登入 Battle.net 以開始遊戲。";
 +"login.stay.off.title" = "已不再保持登入";
@@ -1114,10 +1112,10 @@ index f86c816..8f57139 100644
      }
      return @"en";
 diff --git a/wolkaraforever/WoW/WoWViewController.m b/wolkaraforever/WoW/WoWViewController.m
-index f440d32..0fdb46f 100644
+index b074f28..6d7d45c 100644
 --- a/wolkaraforever/WoW/WoWViewController.m
 +++ b/wolkaraforever/WoW/WoWViewController.m
-@@ -978,7 +978,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
+@@ -1032,7 +1032,8 @@ static dispatch_queue_t TKForeverUIQueue(void) {
  - (void)offerGermanGameLanguage {
      NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
      WKAppLanguage appLanguage=WKLocalization.shared.resolvedLanguage;
@@ -1128,7 +1126,7 @@ index f440d32..0fdb46f 100644
      if ([_locale isEqual:gameLocale]) return;
      if ([defaults boolForKey:@"WolkaraForeverGameLanguageOfferShown"]) return;
 diff --git a/wolkaraforever/overlay.map b/wolkaraforever/overlay.map
-index d7f0f9f..2c6b2ea 100644
+index a3d206e..a8f0f17 100644
 --- a/wolkaraforever/overlay.map
 +++ b/wolkaraforever/overlay.map
 @@ -46,6 +46,7 @@ wolkaraforever/Shell/artwork/wolkaraforever-logo.png artwork/wolkaraforever/wolk

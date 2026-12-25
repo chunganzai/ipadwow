@@ -1,4 +1,4 @@
-From b67256dd5cbb35ba5b7655939afaa29d678f8aa4 Mon Sep 17 00:00:00 2001
+From 83ba626debb05e1f114b50756e7a2066e06276c2 Mon Sep 17 00:00:00 2001
 From: chunganzai <chunganzai@users.noreply.github.com>
 Date: Tue, 1 Dec 2026 16:54:52 +0800
 Subject: [PATCH 05/13] Personal build: log CDN probes to a file and switch CDN

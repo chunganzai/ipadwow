@@ -21,9 +21,25 @@ table_path = root / "wolkaraforever/Shell/zh-Hant.lproj/Phrases.strings"
 # that is a name or a code rather than a sentence.
 IGNORE_FILES_LINES = {
     "wolkaraforever/Shell/main.m": range(1690, 2000),
-    # TKSparseMemoryProbeReport and TKVMProbeReport: command-line probes only.
-    "platform/launcher/App/Diagnostics.m": list(range(70, 80)) + list(range(118, 204)),
 }
+# Command-line probes only (never shown in the app). Skipped by function name, so lines
+# upstream adds above them do not shift the skip (v1.3 broke the old line ranges).
+IGNORE_FUNCTIONS = {
+    "platform/launcher/App/Diagnostics.m": ("TKSparseMemoryProbeReport", "TKReserveUntilRefused",
+                                            "TKReserveFixed", "TKVMProbeReport"),
+}
+
+
+def function_lines(lines, names):
+    """Line numbers (1-based) from each named top-level function's header to its closing brace."""
+    skip = set()
+    for i, line in enumerate(lines):
+        if any(re.match(r"^[A-Za-z].*\b" + n + r"\(", line) for n in names):
+            j = i
+            while j < len(lines) and lines[j] != "}":
+                j += 1
+            skip.update(range(i + 1, j + 2))
+    return skip
 IGNORE = {
     "Preparing %@\\nConnecting to the developer service…",
     # Translated at run time as the whole sentence "... passed" / "... failed".
@@ -126,8 +142,9 @@ def main():
         path = root / rel
         if not path.exists():
             continue
-        skip = IGNORE_FILES_LINES.get(rel, ())
-        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        skip = set(IGNORE_FILES_LINES.get(rel, ())) | function_lines(lines, IGNORE_FUNCTIONS.get(rel, ()))
+        for number, line in enumerate(lines, 1):
             if number in skip or SKIP_LINE.search(line):
                 continue
             for m in re.finditer(LITERAL, line):

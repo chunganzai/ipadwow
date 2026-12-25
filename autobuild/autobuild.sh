@@ -44,6 +44,11 @@ if [ "${1-}" = --status ]; then
     tail -n 20 "$LOG" 2>/dev/null; exit 0
 fi
 
+# One build at a time: the timer once started a second run while a --force run was still
+# waiting for a runner (2026-12-24), and both force-pushed the same tag.
+exec 9>"$STATE/lock"
+if ! flock -n 9; then log "another autobuild is still running; skipping"; exit 0; fi
+
 if [ "${1-}" = --force ]; then
     TAG=${2:?usage: --force <upstream tag>}
 else
@@ -102,6 +107,24 @@ git checkout "$WF_BASE" -- .github/workflows || fail "restore workflows from $WF
 # The old release.yml passes TOLKARA_SYSTEM_ROOTS=NO, which package_ipa.sh now refuses.
 sed -i 's/^if \[ "\${TOLKARA_SYSTEM_ROOTS:-YES}" = "NO" \]; then$/if false; then # personal build: old release.yml passes NO/' wolkaraforever/tools/package_ipa.sh
 grep -q '^if false; then # personal build' wolkaraforever/tools/package_ipa.sh || fail "package_ipa.sh 的根憑證檢查改了，需要手動處理"
+# Since v1.3, tolkara_pin.sh reads the engine pin from the git-subtree merge in the history,
+# which the squash drops ("pinned upstream commit is unavailable"). Run the real check here
+# on the full history, then replace it with one that still refuses a platform/ tree that is
+# not the pinned engine's tree, and prints the pin.
+if [ -f wolkaraforever/tools/tolkara_pin.sh ]; then
+    pin=$(wolkaraforever/tools/tolkara_pin.sh 2>>"$LOG") || fail "$TAG 的 tolkara_pin.sh 檢查沒過（引擎版本來源不對），需要手動處理"
+    pintree=$(git rev-parse "$pin^{tree}")
+    cat > wolkaraforever/tools/tolkara_pin.sh <<EOF
+#!/bin/bash
+# Personal build (autobuild): the squashed tag has no subtree history. The real check ran on
+# the full history before squashing; here platform/ must still be the pinned engine's tree.
+set -euo pipefail
+cd "\$(dirname "\$0")/../.."
+[ "\$(git rev-parse HEAD:platform)" = "$pintree" ] || { echo "tolkara pin: platform tree changed after import" >&2; exit 2; }
+printf '%s\n' "$pin"
+EOF
+    log "tolkara pin ${pin:0:7} checked on full history; squashed tag uses the recorded pin"
+fi
 git add -A
 squash=$(git "${GITID[@]}" commit-tree "$(git write-tree)" -p "$WF_BASE" -m "$OUR_TAG: upstream $TAG + personal patches (squashed, workflows from $WF_BASE)") || fail "squash"
 git reset -q --hard "$squash"
